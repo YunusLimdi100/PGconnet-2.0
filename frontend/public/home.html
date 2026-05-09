@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PG Connects — Find Your PG</title>
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+
+    <!-- Auth Guard -->
+    <script>
+        if (!localStorage.getItem('token')) {
+            window.location.href = 'index.html';
+        }
+    </script>
+
+    <!-- JS (defer is important) -->
+    <script src="./app.js" defer></script>
+</head>
+
+<body>
+
+<div id="app">
+
+<header>
+    <div class="brand">
+        <div class="logo">PG</div>
+        <div>
+            <div style="font-weight:800">PG Connects</div>
+            <div class="muted" style="font-size:12px">
+                Find student PG around you
+            </div>
+        </div>
+    </div>
+
+    <div class="nav-actions">
+        <button id="cartBtn" class="icon-btn" title="My Shortlist" onclick="toggleShortlistModal()">
+            ❤️ <span id="shortlistCount">0</span>
+        </button>
+        <button id="bookingBtn" class="icon-btn" title="My Bookings" onclick="toggleBookingModal()">
+            📅 <span id="bookingCount">0</span>
+        </button>
+        <button id="signInBtn" class="btn" onclick="window.location.href='login.html'">Sign In</button>
+        <button id="logoutBtn" class="btn hidden" style="background:#e53e3e;">Logout</button>
+    </div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+    <div class="hero-inner">
+        <div class="left">
+            <h1>Find the perfect PG near your college — fast</h1>
+            <p class="lead">Search, filter, sort and book PGs.</p>
+
+            <div class="controls">
+                <div class="search">
+                    <span>🔎</span>
+
+                    <!-- SEARCH -->
+                    <input id="searchInput"
+                           placeholder="Search by city or PG name" />
+
+                    <!-- SORT -->
+                    <select id="sortSelect">
+                        <option value="popular">Sort: Popular</option>
+                        <option value="price-asc">Price: Low to High</option>
+                        <option value="price-desc">Price: High to Low</option>
+                        <option value="rating">Rating</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- MAIN -->
+<main class="main">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 2px solid rgba(0,0,0,0.05); padding-bottom: 12px;">
+        <div style="font-weight:800; font-size: 20px;">Filters</div>
+        <button id="clearFiltersBtn" style="font-size:13px; padding:6px 12px; background:transparent; color:var(--accent); box-shadow:none; border:1px solid var(--accent); border-radius: 8px;">Clear All</button>
+    </div>
+
+    <!-- TYPE FILTER -->
+    <div class="sidebar-section">
+        <h3>Room Type</h3>
+        <select id="typeFilter">
+            <option value="all">All Room Types</option>
+            <option value="single">Single Room</option>
+            <option value="sharing">Sharing Room</option>
+        </select>
+    </div>
+
+    <!-- AMENITIES & RULES -->
+    <div class="sidebar-section">
+        <h3>Amenities & Rules</h3>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+            <label><input type="checkbox" id="wifi"> WiFi</label>
+            <label><input type="checkbox" id="ac"> AC</label>
+            <label><input type="checkbox" id="vegOnly"> Veg Only</label>
+            <label><input type="checkbox" id="femaleOnly"> Female Only</label>
+        </div>
+    </div>
+
+</aside>
+
+<!-- LISTINGS -->
+<section>
+
+    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+        <div style="font-weight:800">Available PGs</div>
+        <div id="pgCount" class="muted">0</div>
+    </div>
+
+    <!-- 🔥 MAIN RENDER CONTAINER -->
+    <div id="listingsContainer" class="listings"></div>
+    <div style="margin-top:20px; text-align:center;">
+    <button onclick="prevPage()">⬅ Prev</button>
+    <span id="pageInfo">Page 1</span>
+    <button onclick="nextPage()">Next ➡</button>
+</div>
+
+</section>
+
+</main>
+
+<!-- FOOTER -->
+<footer>
+    <div style="text-align:center;">
+        PG Connects
+    </div>
+</footer>
+
+</div>
+
+<!-- ==================== Shortlist Modal ==================== -->
+<div id="shortlistOverlay" class="auth-overlay hidden">
+  <div class="auth-modal" style="width: 600px; max-height: 80vh; overflow-y: auto;">
+    <h2 style="display:flex; justify-content:space-between; margin:0;">
+        <span>My Shortlist</span>
+        <span style="cursor:pointer;" onclick="toggleShortlistModal()">✕</span>
+    </h2>
+    <hr style="margin:15px 0; border:0; border-top:1px solid #eee;">
+    <div id="shortlistItems" style="display:flex; flex-direction:column; gap:15px;">
+        <!-- Shortlisted items will appear here -->
+    </div>
+    <p id="shortlistEmptyMsg" style="text-align:center; color:#777; margin-top:20px;">Your shortlist is empty.</p>
+  </div>
+</div>
+
+<!-- ==================== Bookings Modal ==================== -->
+<div id="bookingOverlay" class="auth-overlay hidden">
+  <div class="auth-modal" style="width: 650px; max-height: 85vh; overflow-y: auto;">
+    <h2 style="display:flex; justify-content:space-between; margin:0;">
+        <span>My Bookings</span>
+        <span style="cursor:pointer;" onclick="toggleBookingModal()">✕</span>
+    </h2>
+    <hr style="margin:15px 0; border:0; border-top:1px solid #eee;">
+    <div id="bookingItems" style="display:flex; flex-direction:column; gap:15px;">
+        <!-- Bookings will appear here -->
+    </div>
+    <p id="bookingEmptyMsg" style="text-align:center; color:#777; margin-top:20px;">No bookings found.</p>
+  </div>
+</div>
+
+<style>
+.auth-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999}
+.auth-modal{background:#fff;border-radius:.75rem;padding:1.5rem 2rem;width:340px;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.15);position:relative;font-family:system-ui,sans-serif}
+.hidden{display:none!important}
+</style>
+
+</body>
+</html>
