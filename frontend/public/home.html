@@ -168,6 +168,115 @@
   </div>
 </div>
 
+<!-- ==================== Premium Booking Drawer ==================== -->
+<div id="bookingDrawerOverlay" class="auth-overlay hidden" onclick="closeBookingDrawer(event)">
+  <div class="booking-drawer" onclick="event.stopPropagation()">
+    <div class="drawer-header">
+        <h2>Confirm Accommodation</h2>
+        <span class="close-drawer" onclick="closeBookingDrawer()">✕</span>
+    </div>
+    
+    <div class="drawer-content">
+        <p style="font-size: 13px; color: var(--slate); margin-bottom: 20px; background: #FFF9C4; padding: 10px; border-radius: 8px; border-left: 4px solid #FBC02D;">
+            <i class="ti ti-info-circle"></i> <b>Notice:</b> Minimum stay is 3 months. Rent includes meals & electricity.
+        </p>
+
+        <!-- PG Preview -->
+        <div id="drawerPGPreview" class="pg-preview-card">
+            <!-- Dynamically injected -->
+        </div>
+
+        <div class="booking-form">
+            <!-- Student Profile Section -->
+            <div class="form-row">
+                <div class="form-group">
+                    <label>I am a...</label>
+                    <select id="occupation" class="drawer-input">
+                        <option value="student">Student</option>
+                        <option value="professional">Working Professional</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Institution / Company</label>
+                    <input type="text" id="institution" class="drawer-input" placeholder="e.g. DU, IIT, TCS">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Planned Move-in</label>
+                    <input type="date" id="moveInDate" class="drawer-input">
+                </div>
+                <div class="form-group">
+                    <label id="roomTypeLabel">Room Preference</label>
+                    <div id="roomSelectorContainer" class="room-selector">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stay Preference Section -->
+            <div class="form-group">
+                <label>Stay Preference (Non-Binding)</label>
+                <div class="stay-preference-grid">
+                    <div class="pref-card active" data-pref="academic">
+                        <i class="ti ti-school"></i>
+                        <span>Academic Year</span>
+                    </div>
+                    <div class="pref-card" data-pref="semester">
+                        <i class="ti ti-book"></i>
+                        <span>Semester Stay</span>
+                    </div>
+                    <div class="pref-card" data-pref="longterm">
+                        <i class="ti ti-home-heart"></i>
+                        <span>Long-Term</span>
+                    </div>
+                    <div class="pref-card" data-pref="flexible">
+                        <i class="ti ti-calendar-stats"></i>
+                        <span>Flexible</span>
+                    </div>
+                </div>
+                <p id="stayPrefNote" style="font-size: 11px; color: var(--slate); margin-top: 8px; font-style: italic;">
+                    Select a preference to see more details.
+                </p>
+            </div>
+
+            <!-- Price Summary -->
+            <div class="price-summary">
+                <h3 style="display:flex; justify-content:space-between; align-items:center;">
+                    Admission Summary
+                    <span style="font-size:11px; font-weight:normal; color:#64748B;">Monthly Basis</span>
+                </h3>
+                <div class="price-row">
+                    <span>Monthly Rent</span>
+                    <span id="summaryRent">₹0</span>
+                </div>
+                <div class="price-row">
+                    <span>Maintenance & Services</span>
+                    <span id="summaryMaint">₹500</span>
+                </div>
+                <div class="price-row">
+                    <span>Refundable Deposit</span>
+                    <span id="summarySecurity">₹0</span>
+                </div>
+                <hr>
+                <div class="price-row total">
+                    <span>Estimated First Payment</span>
+                    <span id="summaryTotal">₹0</span>
+                </div>
+                <p style="font-size: 10px; color: #94a3b8; margin-top: 8px; text-align: center;">
+                    *Monthly rent billed separately from the move-in date.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="drawer-footer">
+        <button class="btn btn-primary btn-confirm" onclick="confirmBooking()">Reserve My Seat Now</button>
+    </div>
+  </div>
+</div>
+
 <style>
 .auth-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999}
 .auth-modal{background:#fff;border-radius:.75rem;padding:1.5rem 2rem;width:340px;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.15);position:relative;font-family:system-ui,sans-serif}

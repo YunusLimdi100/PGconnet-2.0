@@ -308,6 +308,11 @@ from pydantic import BaseModel
 class BookingRequest(BaseModel):
     pg_id: int
     move_in_date: str
+    sharing_type: str = "single"
+    stay_preference: str = "long-term"
+    occupant_type: str = "student"
+    institution_name: str = ""
+    notes: str = ""
 
 @app.post("/api/bookings")
 def create_booking(req: BookingRequest, user=Depends(verify_token)):
@@ -318,13 +323,40 @@ def create_booking(req: BookingRequest, user=Depends(verify_token)):
     conn = get_db()
     cur = conn.cursor()
 
+    # --- ENHANCED SCHEMA MIGRATION ---
+    try:
+        # Update Users Table
+        cur.execute("ALTER TABLE users ADD COLUMN phone VARCHAR(15) AFTER email")
+        cur.execute("ALTER TABLE users ADD COLUMN college_company VARCHAR(100) AFTER phone")
+        cur.execute("ALTER TABLE users ADD COLUMN profile_image VARCHAR(255) AFTER college_company")
+        cur.execute("ALTER TABLE users ADD COLUMN city VARCHAR(50) AFTER profile_image")
+        
+        # Update PGs Table
+        cur.execute("ALTER TABLE pgs ADD COLUMN minimum_stay INT DEFAULT 3 AFTER type")
+        cur.execute("ALTER TABLE pgs ADD COLUMN available_from DATE AFTER minimum_stay")
+        cur.execute("ALTER TABLE pgs ADD COLUMN food_available TINYINT(1) DEFAULT 1 AFTER available_from")
+        cur.execute("ALTER TABLE pgs ADD COLUMN gender_preference ENUM('male', 'female', 'any') DEFAULT 'any' AFTER food_available")
+        cur.execute("ALTER TABLE pgs ADD COLUMN occupancy_limit INT DEFAULT 20 AFTER gender_preference")
+
+        # Update Bookings Table
+        cur.execute("ALTER TABLE bookings ADD COLUMN sharing_type VARCHAR(50) DEFAULT 'single'")
+        cur.execute("ALTER TABLE bookings ADD COLUMN stay_preference VARCHAR(50) DEFAULT 'long-term'")
+        cur.execute("ALTER TABLE bookings ADD COLUMN occupant_type VARCHAR(50) DEFAULT 'student'")
+        cur.execute("ALTER TABLE bookings ADD COLUMN institution_name VARCHAR(100) DEFAULT ''")
+        cur.execute("ALTER TABLE bookings ADD COLUMN notes TEXT AFTER institution_name")
+        
+        conn.commit()
+    except:
+        conn.rollback() # Columns already exist
+
     try:
         cur.execute(
-            "INSERT INTO bookings (user_id, pg_id, move_in_date) VALUES (%s, %s, %s)",
-            (user_id, req.pg_id, req.move_in_date)
+            """INSERT INTO bookings (user_id, pg_id, move_in_date, sharing_type, stay_preference, occupant_type, institution_name, notes) 
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            (user_id, req.pg_id, req.move_in_date, req.sharing_type, req.stay_preference, req.occupant_type, req.institution_name, req.notes)
         )
         conn.commit()
-        return {"message": "Booking successful!"}
+        return {"message": "Reservation Admission Successful!"}
     except mysql.connector.Error as err:
         return {"error": str(err)}
     finally:

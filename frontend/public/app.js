@@ -14,6 +14,9 @@ let state = {
     femaleOnly: false
 };
 
+const API_BASE = "http://127.0.0.1:8001";
+let currentPG = null;
+
 // ================= HELPERS =================
 const qs = (sel) => document.querySelector(sel);
 
@@ -210,7 +213,7 @@ function renderListings() {
                 
                 <div class="card-actions">
                     <button onclick="addToShortlist(${p.id})" class="btn btn-shortlist" title="Shortlist"><i class="ti ti-heart"></i></button>
-                    <button onclick="bookPG(${p.id})" class="btn btn-primary btn-book">Book Now</button>
+                    <button onclick="bookPG(${p.id})" class="btn btn-primary btn-book">Reserve Seat</button>
                 </div>
             </div>
         `;
@@ -253,7 +256,6 @@ window.prevPage = prevPage;
 window.updatePageInfo = updatePageInfo;
 
 // ================= AUTH UI =================
-const API_BASE = "http://127.0.0.1:8001";
 
 function updateAuthUI(isLoggedIn) {
     const signIn = document.getElementById('signInBtn');
@@ -282,8 +284,6 @@ document.addEventListener('DOMContentLoaded', () => {
     updateAuthUI(!!localStorage.getItem('token'));
 });
 
-window.showAuth = showAuth;
-window.hideAuth = hideAuth;
 window.logout = logout;
 
 // ================= SHORTLIST LOGIC =================
@@ -292,7 +292,7 @@ async function addToShortlist(pgId) {
     const token = localStorage.getItem('token');
     if (!token) {
         alert("Please login first to shortlist PGs!");
-        showAuth('login');
+        window.location.href = 'index.html';
         return;
     }
 
@@ -398,7 +398,7 @@ window.addToShortlist = addToShortlist;
 window.removeFromShortlist = removeFromShortlist;
 window.toggleShortlistModal = toggleShortlistModal;
 
-// ================= BOOKING LOGIC =================
+// ================= PREMIUM BOOKING DRAWER LOGIC =================
 
 async function bookPG(pgId) {
     const token = localStorage.getItem('token');
@@ -408,8 +408,119 @@ async function bookPG(pgId) {
         return;
     }
 
-    const moveInDate = prompt("Enter Move-in Date (YYYY-MM-DD):", new Date().toISOString().split('T')[0]);
-    if (!moveInDate) return;
+    // Try to find the PG in our already loaded listings (global variable)
+    if (typeof listings !== 'undefined' && listings.length > 0) {
+        currentPG = listings.find(p => p.id == pgId);
+    }
+
+    // Fallback: fetch from API if not in memory
+    if (!currentPG) {
+        try {
+            const res = await fetch(`${API_BASE}/api/listings`);
+            const data = await res.json();
+            const pgs = data.listings || []; // Backend returns data.listings
+            currentPG = pgs.find(p => p.id == pgId);
+        } catch (e) {
+            console.error("API Fetch Error:", e);
+        }
+    }
+    
+    if (currentPG) {
+        openBookingDrawer(currentPG);
+    } else {
+        alert("Property details not found. Please refresh the page and try again.");
+    }
+}
+
+function openBookingDrawer(pg) {
+    const overlay = document.getElementById('bookingDrawerOverlay');
+    const preview = document.getElementById('drawerPGPreview');
+    const roomContainer = document.getElementById('roomSelectorContainer');
+    
+    overlay.classList.remove('hidden');
+    
+    // Set default date to today
+    document.getElementById('moveInDate').value = new Date().toISOString().split('T')[0];
+    
+    // Render Preview
+    preview.innerHTML = `
+        <img src="${pg.image}" alt="${pg.title}">
+        <div class="pg-preview-info">
+            <h3>${pg.title}</h3>
+            <p><i class="ti ti-map-pin"></i> ${pg.city}</p>
+            <div class="rating-pill">
+                <i class="ti ti-star-filled"></i> ${pg.rating}
+            </div>
+        </div>
+    `;
+
+    // Dynamic Room Type Selector
+    if (pg.type === 'single') {
+        roomContainer.innerHTML = `<button class="room-btn active" disabled>👤 Single Room</button>`;
+    } else {
+        // For sharing, show a professional dropdown
+        roomContainer.innerHTML = `
+            <select id="sharingTypeSelect" class="drawer-input" onchange="updatePriceSummary()">
+                <option value="2-sharing">👥 2 Sharing (Base Price)</option>
+                <option value="3-sharing">👥 3 Sharing (15% Off)</option>
+                <option value="4-sharing">👥 4 Sharing (25% Off)</option>
+            </select>
+        `;
+    }
+    
+    updatePriceSummary();
+}
+
+function closeBookingDrawer(e) {
+    // If e is provided, check if it's the overlay click
+    if (e && e.target !== document.getElementById('bookingDrawerOverlay')) return;
+    document.getElementById('bookingDrawerOverlay').classList.add('hidden');
+}
+
+function updatePriceSummary() {
+    if (!currentPG) return;
+    
+    const sharingSelect = document.getElementById('sharingTypeSelect');
+    const sharingType = sharingSelect ? sharingSelect.value : 'single';
+    
+    let rent = currentPG.price;
+    let occupancyDiscount = 0;
+
+    // Apply Sharing Discounts
+    if (sharingType === '3-sharing') {
+        occupancyDiscount = Math.round(rent * 0.15);
+    } else if (sharingType === '4-sharing') {
+        occupancyDiscount = Math.round(rent * 0.25);
+    }
+
+    const baseRent = rent - occupancyDiscount;
+    const maintenance = 500;
+    const security = Math.round(baseRent * 1.5); 
+    
+    const total = baseRent + maintenance + security;
+    
+    document.getElementById('summaryRent').textContent = `₹${baseRent}`;
+    document.getElementById('summaryMaint').textContent = `₹${maintenance}`;
+    document.getElementById('summarySecurity').textContent = `₹${security}`;
+    document.getElementById('summaryTotal').textContent = `₹${total}`;
+}
+
+async function confirmBooking() {
+    const token = localStorage.getItem('token');
+    const moveInDate = document.getElementById('moveInDate').value;
+    const occupation = document.getElementById('occupation').value;
+    const institution = document.getElementById('institution').value;
+    
+    const sharingSelect = document.getElementById('sharingTypeSelect');
+    const sharingType = sharingSelect ? sharingSelect.value : 'single';
+
+    const activePref = document.querySelector('.pref-card.active');
+    const stayPreference = activePref ? activePref.dataset.pref : 'long-term';
+    
+    if (!moveInDate) {
+        alert("Please select a move-in date.");
+        return;
+    }
 
     try {
         const res = await fetch(`${API_BASE}/api/bookings`, {
@@ -418,22 +529,67 @@ async function bookPG(pgId) {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + token 
             },
-            body: JSON.stringify({ pg_id: pgId, move_in_date: moveInDate })
+            body: JSON.stringify({ 
+                pg_id: currentPG.id, 
+                move_in_date: moveInDate,
+                sharing_type: sharingType,
+                stay_preference: stayPreference,
+                occupant_type: occupation,
+                institution_name: institution,
+                notes: "" // Optional notes field
+            })
         });
         const data = await res.json();
         
         if (data.message) {
-            alert(data.message);
+            alert("🎉 Reservation Successful! The PG owner will contact you shortly.");
+            closeBookingDrawer();
             loadBookings();
-            toggleBookingModal();
         } else {
-            alert(data.error || "Booking failed.");
+            alert(data.error || "Reservation failed.");
         }
     } catch (e) {
         console.error(e);
-        alert("Error creating booking.");
+        alert("Error confirming reservation.");
     }
 }
+
+// Interaction Handlers
+document.addEventListener('click', (e) => {
+    // Room Selector
+    if (e.target.classList.contains('room-btn')) {
+        document.querySelectorAll('.room-btn').forEach(b => b.classList.remove('active'));
+        e.target.classList.add('active');
+        updatePriceSummary();
+    }
+
+    // Stay Preference Cards
+    const prefCard = e.target.closest('.pref-card');
+    if (prefCard) {
+        document.querySelectorAll('.pref-card').forEach(c => c.classList.remove('active'));
+        prefCard.classList.add('active');
+        
+        const pref = prefCard.dataset.pref;
+        const noteEl = document.getElementById('stayPrefNote');
+        
+        console.log("Selected Stay Preference:", pref);
+
+        // Dynamic Note Updates
+        const notes = {
+            'academic': 'Recommended for full-time students. Usually covers 2 semesters.',
+            'semester': 'Ideal for visiting students or short exchange programs.',
+            'longterm': 'Best for working professionals or graduate students.',
+            'flexible': 'Stay duration can be discussed directly with the PG owner.'
+        };
+
+        if (noteEl) {
+            noteEl.textContent = notes[pref] || 'Selection stored.';
+            noteEl.style.color = '#4338ca'; // Highlight the note
+        }
+    }
+});
+
+// ================= BOOKING HISTORY LOGIC =================
 
 async function loadBookings() {
     const token = localStorage.getItem('token');
@@ -525,4 +681,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 window.bookPG = bookPG;
 window.cancelBooking = cancelBooking;
-window.toggleBookingModal = toggleBookingModal;
+window.toggleBookingModal = toggleBookingModal;
+window.closeBookingDrawer = closeBookingDrawer;
+window.confirmBooking = confirmBooking;
+window.updatePriceSummary = updatePriceSummary;
