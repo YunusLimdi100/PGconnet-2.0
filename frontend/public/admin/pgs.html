@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PG Listings — PGConnect Admin</title>
+    <meta name="description" content="Manage PG accommodations, pricing, amenities and availability on PGConnect.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="stylesheet" href="admin.css">
+    <script>
+        if (localStorage.getItem('admin_sidebar_collapsed') === 'true' && window.innerWidth > 860) {
+            document.documentElement.classList.add('sidebar-collapsed');
+        }
+    </script>
+</head>
+<body>
+
+<!-- Floating Opener Handle Tab (Appears when slider is closed) -->
+<button class="btn-floating-slider-opener" id="floatingSliderOpener" title="Open Navigation Menu">
+    <i class="ti ti-layout-sidebar-left-expand"></i>
+    <span>Open Menu</span>
+</button>
+
+<!-- SIDEBAR (MATCHING IMAGE) -->
+<aside class="admin-sidebar" id="adminSidebar">
+    <!-- Card Top Header matching image: Title + Pill Button -->
+    <div class="sidebar-card-top">
+        <div class="sidebar-brand">
+            <span class="card-logo-badge">PG</span>
+            <span class="sidebar-card-title">Navigation</span>
+        </div>
+        <button class="btn-card-pill" id="sidebarCollapseBtn" title="Hide Navigation">
+            <i class="ti ti-layout-sidebar-left-collapse"></i>
+            <span>Hide</span>
+        </button>
+    </div>
+
+            <div class="sidebar-card-divider"></div>
+
+            <nav class="sidebar-nav">
+                <!-- Section: Main Menu (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Main Menu</div>
+                <a href="/admin/index.html" class="nav-item" data-page="index">
+                    <i class="ti ti-layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="/admin/pgs.html" class="nav-item active" data-page="pgs">
+                    <i class="ti ti-building"></i>
+                    <span>PG Listings</span>
+                </a>
+                <a href="/admin/bookings.html" class="nav-item" data-page="bookings">
+                    <i class="ti ti-calendar-event"></i>
+                    <span>Bookings</span>
+                </a>
+
+                <!-- Section: Platform (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Platform</div>
+                <a href="/admin/users.html" class="nav-item" data-page="users">
+                    <i class="ti ti-users"></i>
+                    <span>Students</span>
+                </a>
+                <a href="/admin/shortlists.html" class="nav-item" data-page="shortlists">
+                    <i class="ti ti-heart"></i>
+                    <span>Shortlists</span>
+                </a>
+
+                <!-- Section: Quick Links (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Quick Links</div>
+                <a href="/home.html" target="_blank" class="nav-item student-view-link">
+                    <i class="ti ti-external-link"></i>
+                    <span>Student View ↗</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="admin-profile">
+                    <span class="avatar">A</span>
+                    <div class="profile-info">
+                        <div class="profile-name">Administrator</div>
+                        <div class="profile-role">Online • Admin</div>
+                    </div>
+                </div>
+                <button class="btn-logout-sidebar" id="adminLogoutBtn">
+                    <i class="ti ti-logout"></i>
+                    <span>Logout</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="admin-main">
+            <!-- FLOATING TOPBAR -->
+            <header class="admin-topbar">
+                <div class="header-left">
+                    <div class="header-breadcrumb">
+                        <a href="/admin/index.html">Admin</a>
+                        <i class="ti ti-chevron-right"></i>
+                        <span>Properties</span>
+                    </div>
+                    <h2 class="header-title">PG Accommodations</h2>
+                </div>
+                <div class="header-right">
+                    <button class="btn btn-primary" onclick="openAddPGForm()">
+                        <i class="ti ti-plus"></i>
+                        <span>Add New PG</span>
+                    </button>
+                    <a href="/home.html" target="_blank" class="btn-student-view" title="Open Student View">
+                        <i class="ti ti-external-link"></i>
+                        <span>Student View</span>
+                    </a>
+                    <button class="btn-logout-pill" id="adminLogoutBtn2">
+                        <i class="ti ti-logout"></i>
+                        <span>Logout</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- PAGE CONTENT -->
+            <div class="page-content">
+
+        <!-- Hero Section matching Student Page -->
+        <div class="admin-hero">
+            <div class="admin-hero-left">
+                <h1>Manage PG Listings & Availability</h1>
+                <p>Add new properties, edit room sharing types, amenities, and real-time monthly rent.</p>
+            </div>
+            <div class="admin-hero-actions">
+                <button class="btn btn-primary" onclick="openAddPGForm()">
+                    <i class="ti ti-plus"></i>
+                    Add New Property
+                </button>
+            </div>
+        </div>
+
+        <!-- Filter & Search Toolbar -->
+        <div class="admin-card">
+            <div class="toolbar-wrap">
+                <div class="search-box">
+                    <i class="ti ti-search"></i>
+                    <input type="text" id="pgSearchInput" placeholder="Search by PG name, city, location...">
+                </div>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <span style="font-size:13px; color:#64748b; font-weight:500;">Filter:</span>
+                    <button class="btn btn-outline btn-sm" onclick="pgSearchQuery=''; document.getElementById('pgSearchInput').value=''; filterAndRenderPGs();">
+                        <i class="ti ti-filter-off"></i> Clear Filters
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body no-pad">
+                <div class="table-wrapper">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th style="width:70px;">Thumbnail</th>
+                                <th>PG Property & Location</th>
+                                <th>Monthly Rent</th>
+                                <th>Room Type</th>
+                                <th>Amenities</th>
+                                <th>Engagement</th>
+                                <th style="width:110px; text-align:center;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pgsTableBody">
+                            <!-- Dynamic Rows -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    </main>
+
+<!-- PG Form Drawer (Add/Edit) -->
+<div class="drawer-overlay" id="pgFormDrawer" onclick="if(event.target===this)closeDrawer('pgFormDrawer')">
+    <div class="admin-drawer" onclick="event.stopPropagation()">
+        <div class="drawer-head">
+            <h3 id="pgFormTitle"><i class="ti ti-building" style="color:var(--accent)"></i> Add New PG</h3>
+            <button class="drawer-close" onclick="closeDrawer('pgFormDrawer')"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="drawer-body">
+            <form id="pgForm" onsubmit="event.preventDefault(); savePG();">
+                <input type="hidden" id="pgFormId">
+
+                <div class="form-group">
+                    <label for="pgTitle">PG Title *</label>
+                    <input type="text" id="pgTitle" class="form-control" required placeholder="e.g. Cozy Student Nest">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="pgCity">City *</label>
+                        <input type="text" id="pgCity" class="form-control" required placeholder="e.g. Mumbai">
+                    </div>
+                    <div class="form-group">
+                        <label for="pgPrice">Price (₹/month) *</label>
+                        <input type="number" id="pgPrice" class="form-control" required placeholder="e.g. 8500">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="pgDiscount">Discount (%)</label>
+                        <input type="number" id="pgDiscount" class="form-control" placeholder="e.g. 10" value="0">
+                    </div>
+                    <div class="form-group">
+                        <label for="pgType">Room Type</label>
+                        <select id="pgType" class="form-control">
+                            <option value="single">Single Sharing</option>
+                            <option value="double">Double Sharing</option>
+                            <option value="triple">Triple Sharing</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="pgRating">Rating (1.0 – 5.0)</label>
+                        <input type="number" step="0.1" min="1" max="5" id="pgRating" class="form-control" placeholder="4.8" value="4.5">
+                    </div>
+                    <div class="form-group">
+                        <label for="pgMinStay">Minimum Stay (months)</label>
+                        <input type="number" id="pgMinStay" class="form-control" value="3">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="pgAmenities">Amenities (comma-separated)</label>
+                    <input type="text" id="pgAmenities" class="form-control" placeholder="wifi, ac, food, laundry, parking, gym">
+                    <small style="color:var(--slate); font-size:11.5px; display:block; margin-top:4px;">Tags: wifi, ac, laundry, food, parking, gym</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="pgImage">Image Path (e.g. pgs/pg1.jpeg)</label>
+                    <select id="pgImage" class="form-control">
+                        <option value="pgs/pg1.jpeg">pgs/pg1.jpeg (Single Bed Blue)</option>
+                        <option value="pgs/p2.jpeg">pgs/p2.jpeg (Double Twin Beds)</option>
+                        <option value="pgs/p3.jpeg">pgs/p3.jpeg (Modern Urban Suite)</option>
+                        <option value="pgs/p4.jpeg">pgs/p4.jpeg (Compact Study Room)</option>
+                        <option value="pgs/p5.jpeg">pgs/p5.jpeg (Spacious Triple Room)</option>
+                        <option value="pgs/p6.jpeg">pgs/p6.jpeg (Bright Campus Balcony)</option>
+                        <option value="pgs/p7.jpeg">pgs/p7.jpeg (Luxury Premium Suite)</option>
+                        <option value="pgs/p8.jpeg">pgs/p8.jpeg (Classic Student Dorm)</option>
+                    </select>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="pgGenderPref">Gender Preference</label>
+                        <select id="pgGenderPref" class="form-control">
+                            <option value="any">Any (Co-ed)</option>
+                            <option value="male">Boys Only</option>
+                            <option value="female">Girls Only</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="pgOccupancy">Occupancy Limit</label>
+                        <input type="number" id="pgOccupancy" class="form-control" value="20">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="pgAvailableFrom">Available From Date</label>
+                    <input type="date" id="pgAvailableFrom" class="form-control">
+                </div>
+
+                <div style="background:#f8fafc; padding:12px; border-radius:10px; border:1px solid #e2e8f0; margin-bottom:16px;">
+                    <div class="form-check">
+                        <input type="checkbox" id="pgFemaleOnly">
+                        <label for="pgFemaleOnly">Female Only Accommodation</label>
+                    </div>
+                    <div class="form-check">
+                        <input type="checkbox" id="pgVegOnly">
+                        <label for="pgVegOnly">Strictly Vegetarian Food Only</label>
+                    </div>
+                    <div class="form-check" style="margin-bottom:0">
+                        <input type="checkbox" id="pgFoodAvailable" checked>
+                        <label for="pgFoodAvailable">Meal / Mess Facilities Included</label>
+                    </div>
+                </div>
+
+                <div class="drawer-footer" style="padding:16px 0 0; background:transparent;">
+                    <button type="button" class="btn btn-outline" onclick="closeDrawer('pgFormDrawer')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="btnSavePG"><i class="ti ti-device-floppy"></i> Save Property</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- PG Detail Drawer -->
+<div class="drawer-overlay" id="pgDetailDrawer" onclick="if(event.target===this)closeDrawer('pgDetailDrawer')">
+    <div class="admin-drawer" onclick="event.stopPropagation()">
+        <div class="drawer-head">
+            <h3><i class="ti ti-building" style="color:var(--accent)"></i> Property Overview</h3>
+            <button class="drawer-close" onclick="closeDrawer('pgDetailDrawer')"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="drawer-body" id="pgDetailBody"></div>
+        <div class="drawer-footer">
+            <button class="btn btn-outline" onclick="closeDrawer('pgDetailDrawer')">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-overlay" id="deleteModal">
+    <div class="modal-box">
+        <h3>Delete Property?</h3>
+        <p id="deleteModalMessage">This accommodation will be permanently removed.</p>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="closeModal('deleteModal')">Cancel</button>
+            <button class="btn btn-danger" onclick="deletePGConfirmed()"><i class="ti ti-trash"></i> Delete Property</button>
+        </div>
+    </div>
+</div>
+
+<script src="admin.js"></script>
+</body>
+</html>

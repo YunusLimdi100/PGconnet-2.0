@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Users Management — PGConnect Admin</title>
+    <meta name="description" content="View registered students, their contact details, bookings, and account status on PGConnect.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="stylesheet" href="admin.css">
+    <script>
+        if (localStorage.getItem('admin_sidebar_collapsed') === 'true' && window.innerWidth > 860) {
+            document.documentElement.classList.add('sidebar-collapsed');
+        }
+    </script>
+</head>
+<body>
+
+<!-- Floating Opener Handle Tab (Appears when slider is closed) -->
+<button class="btn-floating-slider-opener" id="floatingSliderOpener" title="Open Navigation Menu">
+    <i class="ti ti-layout-sidebar-left-expand"></i>
+    <span>Open Menu</span>
+</button>
+
+<!-- SIDEBAR (MATCHING IMAGE) -->
+<aside class="admin-sidebar" id="adminSidebar">
+    <!-- Card Top Header matching image: Title + Pill Button -->
+    <div class="sidebar-card-top">
+        <div class="sidebar-brand">
+            <span class="card-logo-badge">PG</span>
+            <span class="sidebar-card-title">Navigation</span>
+        </div>
+        <button class="btn-card-pill" id="sidebarCollapseBtn" title="Hide Navigation">
+            <i class="ti ti-layout-sidebar-left-collapse"></i>
+            <span>Hide</span>
+        </button>
+    </div>
+
+            <div class="sidebar-card-divider"></div>
+
+            <nav class="sidebar-nav">
+                <!-- Section: Main Menu (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Main Menu</div>
+                <a href="/admin/index.html" class="nav-item" data-page="index">
+                    <i class="ti ti-layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="/admin/pgs.html" class="nav-item" data-page="pgs">
+                    <i class="ti ti-building"></i>
+                    <span>PG Listings</span>
+                </a>
+                <a href="/admin/bookings.html" class="nav-item" data-page="bookings">
+                    <i class="ti ti-calendar-event"></i>
+                    <span>Bookings</span>
+                </a>
+
+                <!-- Section: Platform (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Platform</div>
+                <a href="/admin/users.html" class="nav-item active" data-page="users">
+                    <i class="ti ti-users"></i>
+                    <span>Students</span>
+                </a>
+                <a href="/admin/shortlists.html" class="nav-item" data-page="shortlists">
+                    <i class="ti ti-heart"></i>
+                    <span>Shortlists</span>
+                </a>
+
+                <!-- Section: Quick Links (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Quick Links</div>
+                <a href="/home.html" target="_blank" class="nav-item student-view-link">
+                    <i class="ti ti-external-link"></i>
+                    <span>Student View ↗</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="admin-profile">
+                    <span class="avatar">A</span>
+                    <div class="profile-info">
+                        <div class="profile-name">Administrator</div>
+                        <div class="profile-role">Online • Admin</div>
+                    </div>
+                </div>
+                <button class="btn-logout-sidebar" id="adminLogoutBtn">
+                    <i class="ti ti-logout"></i>
+                    <span>Logout</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="admin-main">
+            <!-- FLOATING TOPBAR -->
+            <header class="admin-topbar">
+                <div class="header-left">
+                    <div class="header-breadcrumb">
+                        <a href="/admin/index.html">Admin</a>
+                        <i class="ti ti-chevron-right"></i>
+                        <span>Users</span>
+                    </div>
+                    <h2 class="header-title">Registered Students</h2>
+                </div>
+                <div class="header-right">
+                    <a href="/home.html" target="_blank" class="btn-student-view" title="Open Student View">
+                        <i class="ti ti-external-link"></i>
+                        <span>Student View</span>
+                    </a>
+                    <button class="btn-logout-pill" id="adminLogoutBtn2">
+                        <i class="ti ti-logout"></i>
+                        <span>Logout</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- PAGE CONTENT -->
+            <div class="page-content">
+
+        <!-- Hero Section -->
+        <div class="admin-hero">
+            <div class="admin-hero-left">
+                <h1>Registered Student Accounts</h1>
+                <p>Manage student profiles, institutions, contact information, and account accessibility.</p>
+            </div>
+            <div class="admin-hero-actions">
+                <button class="btn btn-outline btn-sm" onclick="loadUsers()">
+                    <i class="ti ti-refresh"></i> Refresh Students
+                </button>
+            </div>
+        </div>
+
+        <!-- Search Toolbar -->
+        <div class="admin-card">
+            <div class="toolbar-wrap">
+                <div class="search-box">
+                    <i class="ti ti-search"></i>
+                    <input type="text" id="userSearchInput" placeholder="Search by student name, email, city, college...">
+                </div>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <button class="btn btn-outline btn-sm" onclick="document.getElementById('userSearchInput').value=''; renderUsersTable(allUsers);">
+                        <i class="ti ti-filter-off"></i> Clear Search
+                    </button>
+                </div>
+            </div>
+
+            <!-- Users Table -->
+            <div class="card-body no-pad">
+                <div class="table-wrapper">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Student ID</th>
+                                <th>Student Profile</th>
+                                <th>Phone Number</th>
+                                <th>City</th>
+                                <th>College / Workplace</th>
+                                <th>Reservations / Saves</th>
+                                <th>Account Status</th>
+                                <th style="text-align:center;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody">
+                            <!-- Dynamic Rows -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    </main>
+
+<!-- User Detail Drawer -->
+<div class="drawer-overlay" id="userDetailDrawer" onclick="if(event.target===this)closeDrawer('userDetailDrawer')">
+    <div class="admin-drawer" onclick="event.stopPropagation()">
+        <div class="drawer-head">
+            <h3><i class="ti ti-user" style="color:var(--accent)"></i> Student Profile</h3>
+            <button class="drawer-close" onclick="closeDrawer('userDetailDrawer')"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="drawer-body" id="userDetailBody"></div>
+        <div class="drawer-footer">
+            <button class="btn btn-outline" onclick="closeDrawer('userDetailDrawer')">Close</button>
+        </div>
+    </div>
+</div>
+
+<script src="admin.js"></script>
+<script>
+    // User search filtering
+    document.getElementById('userSearchInput').addEventListener('input', function(e) {
+        const q = e.target.value.toLowerCase();
+        const filtered = allUsers.filter(u =>
+            (u.username || '').toLowerCase().includes(q) ||
+            (u.email || '').toLowerCase().includes(q) ||
+            (u.city || '').toLowerCase().includes(q) ||
+            (u.college_company || '').toLowerCase().includes(q)
+        );
+        renderUsersTable(filtered);
+    });
+</script>
+</body>
+</html>

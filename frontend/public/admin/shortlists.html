@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shortlists Management — PGConnect Admin</title>
+    <meta name="description" content="View student shortlists, bookmarks, and popular trending PG properties on PGConnect.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="stylesheet" href="admin.css">
+    <script>
+        if (localStorage.getItem('admin_sidebar_collapsed') === 'true' && window.innerWidth > 860) {
+            document.documentElement.classList.add('sidebar-collapsed');
+        }
+    </script>
+</head>
+<body>
+
+<!-- Floating Opener Handle Tab (Appears when slider is closed) -->
+<button class="btn-floating-slider-opener" id="floatingSliderOpener" title="Open Navigation Menu">
+    <i class="ti ti-layout-sidebar-left-expand"></i>
+    <span>Open Menu</span>
+</button>
+
+<!-- SIDEBAR (MATCHING IMAGE) -->
+<aside class="admin-sidebar" id="adminSidebar">
+    <!-- Card Top Header matching image: Title + Pill Button -->
+    <div class="sidebar-card-top">
+        <div class="sidebar-brand">
+            <span class="card-logo-badge">PG</span>
+            <span class="sidebar-card-title">Navigation</span>
+        </div>
+        <button class="btn-card-pill" id="sidebarCollapseBtn" title="Hide Navigation">
+            <i class="ti ti-layout-sidebar-left-collapse"></i>
+            <span>Hide</span>
+        </button>
+    </div>
+
+            <div class="sidebar-card-divider"></div>
+
+            <nav class="sidebar-nav">
+                <!-- Section: Main Menu (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Main Menu</div>
+                <a href="/admin/index.html" class="nav-item" data-page="index">
+                    <i class="ti ti-layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="/admin/pgs.html" class="nav-item" data-page="pgs">
+                    <i class="ti ti-building"></i>
+                    <span>PG Listings</span>
+                </a>
+                <a href="/admin/bookings.html" class="nav-item" data-page="bookings">
+                    <i class="ti ti-calendar-event"></i>
+                    <span>Bookings</span>
+                </a>
+
+                <!-- Section: Platform (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Platform</div>
+                <a href="/admin/users.html" class="nav-item" data-page="users">
+                    <i class="ti ti-users"></i>
+                    <span>Students</span>
+                </a>
+                <a href="/admin/shortlists.html" class="nav-item active" data-page="shortlists">
+                    <i class="ti ti-heart"></i>
+                    <span>Shortlists</span>
+                </a>
+
+                <!-- Section: Quick Links (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Quick Links</div>
+                <a href="/home.html" target="_blank" class="nav-item student-view-link">
+                    <i class="ti ti-external-link"></i>
+                    <span>Student View ↗</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="admin-profile">
+                    <span class="avatar">A</span>
+                    <div class="profile-info">
+                        <div class="profile-name">Administrator</div>
+                        <div class="profile-role">Online • Admin</div>
+                    </div>
+                </div>
+                <button class="btn-logout-sidebar" id="adminLogoutBtn">
+                    <i class="ti ti-logout"></i>
+                    <span>Logout</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="admin-main">
+            <!-- FLOATING TOPBAR -->
+            <header class="admin-topbar">
+                <div class="header-left">
+                    <div class="header-breadcrumb">
+                        <a href="/admin/index.html">Admin</a>
+                        <i class="ti ti-chevron-right"></i>
+                        <span>Engagement</span>
+                    </div>
+                    <h2 class="header-title">Student Shortlists</h2>
+                </div>
+                <div class="header-right">
+                    <a href="/home.html" target="_blank" class="btn-student-view" title="Open Student View">
+                        <i class="ti ti-external-link"></i>
+                        <span>Student View</span>
+                    </a>
+                    <button class="btn-logout-pill" id="adminLogoutBtn2">
+                        <i class="ti ti-logout"></i>
+                        <span>Logout</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- PAGE CONTENT -->
+            <div class="page-content">
+
+        <!-- Hero Section -->
+        <div class="admin-hero">
+            <div class="admin-hero-left">
+                <h1>Student Interest & Shortlists</h1>
+                <p>Track student bookmarks, gauge property popularity, and analyze housing demand trends.</p>
+            </div>
+            <div class="admin-hero-actions">
+                <button class="btn btn-outline btn-sm" onclick="loadShortlists()">
+                    <i class="ti ti-refresh"></i> Refresh Data
+                </button>
+            </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 2fr 1fr; gap:24px; align-items:start;">
+            
+            <!-- Left: Shortlists Table -->
+            <div class="admin-card">
+                <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <h3><i class="ti ti-heart" style="color:var(--red)"></i> All Saved Properties</h3>
+                    <div class="search-box" style="max-width:260px;">
+                        <i class="ti ti-search"></i>
+                        <input type="text" id="shortlistSearchInput" placeholder="Filter student or PG..." style="padding-top:7px; padding-bottom:7px; font-size:13px;">
+                    </div>
+                </div>
+                <div class="card-body no-pad">
+                    <div class="table-wrapper">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Saved PG Property</th>
+                                    <th>City</th>
+                                    <th>Monthly Rent</th>
+                                    <th>Room Sharing</th>
+                                </tr>
+                            </thead>
+                            <tbody id="shortlistsTableBody">
+                                <!-- Dynamic Rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Top Shortlisted PGs -->
+            <div class="admin-card">
+                <div class="card-header">
+                    <h3><i class="ti ti-flame" style="color:#f59e0b"></i> Most Popular PGs</h3>
+                </div>
+                <div class="card-body">
+                    <p style="font-size:13px; color:var(--muted); margin-bottom:16px;">Top student favorites and most shortlisted accommodations.</p>
+                    <div id="topShortlistedPGs" style="display:flex; flex-direction:column; gap:12px;">
+                        <!-- Dynamic Top PGs -->
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    </main>
+
+<script src="admin.js"></script>
+<script>
+    // Shortlist search filtering
+    document.getElementById('shortlistSearchInput').addEventListener('input', function(e) {
+        const q = e.target.value.toLowerCase();
+        const filtered = allShortlists.filter(s =>
+            (s.username || '').toLowerCase().includes(q) ||
+            (s.email || '').toLowerCase().includes(q) ||
+            (s.pg_title || '').toLowerCase().includes(q) ||
+            (s.pg_city || '').toLowerCase().includes(q)
+        );
+        renderShortlistsTable(filtered);
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — PGConnect Admin</title>
+    <meta name="description" content="PGConnect Admin Dashboard — Platform overview and real-time management">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="stylesheet" href="admin.css">
+    <script>
+        if (localStorage.getItem('admin_sidebar_collapsed') === 'true' && window.innerWidth > 860) {
+            document.documentElement.classList.add('sidebar-collapsed');
+        }
+    </script>
+</head>
+<body>
+
+<!-- Floating Opener Handle Tab (Appears when slider is closed) -->
+<button class="btn-floating-slider-opener" id="floatingSliderOpener" title="Open Navigation Menu">
+    <i class="ti ti-layout-sidebar-left-expand"></i>
+    <span>Open Menu</span>
+</button>
+
+<!-- SIDEBAR (MATCHING IMAGE) -->
+<aside class="admin-sidebar" id="adminSidebar">
+    <!-- Card Top Header matching image: Title + Pill Button -->
+    <div class="sidebar-card-top">
+        <div class="sidebar-brand">
+            <span class="card-logo-badge">PG</span>
+            <span class="sidebar-card-title">Navigation</span>
+        </div>
+        <button class="btn-card-pill" id="sidebarCollapseBtn" title="Hide Navigation">
+            <i class="ti ti-layout-sidebar-left-collapse"></i>
+            <span>Hide</span>
+        </button>
+    </div>
+
+            <div class="sidebar-card-divider"></div>
+
+            <nav class="sidebar-nav">
+                <!-- Section: Main Menu (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Main Menu</div>
+                <a href="/admin/index.html" class="nav-item active" data-page="index">
+                    <i class="ti ti-layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="/admin/pgs.html" class="nav-item" data-page="pgs">
+                    <i class="ti ti-building"></i>
+                    <span>PG Listings</span>
+                </a>
+                <a href="/admin/bookings.html" class="nav-item" data-page="bookings">
+                    <i class="ti ti-calendar-event"></i>
+                    <span>Bookings</span>
+                </a>
+
+                <!-- Section: Platform (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Platform</div>
+                <a href="/admin/users.html" class="nav-item" data-page="users">
+                    <i class="ti ti-users"></i>
+                    <span>Students</span>
+                </a>
+                <a href="/admin/shortlists.html" class="nav-item" data-page="shortlists">
+                    <i class="ti ti-heart"></i>
+                    <span>Shortlists</span>
+                </a>
+
+                <!-- Section: Quick Links (bold navy title matching Image 1) -->
+                <div class="nav-section-title">Quick Links</div>
+                <a href="/home.html" target="_blank" class="nav-item student-view-link">
+                    <i class="ti ti-external-link"></i>
+                    <span>Student View ↗</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="admin-profile">
+                    <span class="avatar">A</span>
+                    <div class="profile-info">
+                        <div class="profile-name">Administrator</div>
+                        <div class="profile-role">Online • Admin</div>
+                    </div>
+                </div>
+                <button class="btn-logout-sidebar" id="adminLogoutBtn">
+                    <i class="ti ti-logout"></i>
+                    <span>Logout</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="admin-main">
+            <!-- FLOATING TOPBAR -->
+            <header class="admin-topbar">
+                <div class="header-left">
+                    <div class="header-breadcrumb">
+                        <a href="/admin/index.html">Admin</a>
+                        <i class="ti ti-chevron-right"></i>
+                        <span>Dashboard</span>
+                    </div>
+                    <h2 class="header-title">System Overview</h2>
+                </div>
+                <div class="header-right">
+                    <a href="/home.html" target="_blank" class="btn-student-view" title="Open Student View">
+                        <i class="ti ti-external-link"></i>
+                        <span>Student View</span>
+                    </a>
+                    <button class="btn-logout-pill" id="adminLogoutBtn2">
+                        <i class="ti ti-logout"></i>
+                        <span>Logout</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- PAGE CONTENT -->
+            <div class="page-content">
+
+        <!-- Hero Section matching Student Page -->
+        <div class="admin-hero">
+            <div class="admin-hero-left">
+                <h1>Admin Control Center — Overview</h1>
+                <p>Monitor properties, student admissions, live bookings, and platform activity.</p>
+            </div>
+            <div class="admin-hero-actions">
+                <a href="/admin/pgs.html" class="btn btn-primary">
+                    <i class="ti ti-plus"></i>
+                    Add New PG
+                </a>
+            </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="kpi-grid">
+            <div class="kpi-card blue">
+                <div class="kpi-icon blue"><i class="ti ti-building"></i></div>
+                <div class="kpi-value" id="kpiTotalPgs">—</div>
+                <div class="kpi-label">Total PGs Listed</div>
+            </div>
+            <div class="kpi-card indigo">
+                <div class="kpi-icon indigo"><i class="ti ti-users"></i></div>
+                <div class="kpi-value" id="kpiTotalUsers">—</div>
+                <div class="kpi-label">Registered Students</div>
+            </div>
+            <div class="kpi-card green">
+                <div class="kpi-icon green"><i class="ti ti-calendar-event"></i></div>
+                <div class="kpi-value" id="kpiTotalBookings">—</div>
+                <div class="kpi-label">Total Reservations</div>
+            </div>
+            <div class="kpi-card amber">
+                <div class="kpi-icon amber"><i class="ti ti-clock-hour-4"></i></div>
+                <div class="kpi-value" id="kpiPendingBookings">—</div>
+                <div class="kpi-label">Pending Reviews</div>
+            </div>
+            <div class="kpi-card green">
+                <div class="kpi-icon green"><i class="ti ti-circle-check"></i></div>
+                <div class="kpi-value" id="kpiAvailablePgs">—</div>
+                <div class="kpi-label">Active Accommodations</div>
+            </div>
+            <div class="kpi-card red">
+                <div class="kpi-icon red"><i class="ti ti-heart-filled"></i></div>
+                <div class="kpi-value" id="kpiTotalShortlists">—</div>
+                <div class="kpi-label">Saved by Students</div>
+            </div>
+        </div>
+
+        <!-- Booking Overview Chart -->
+        <div class="admin-card">
+            <div class="card-header chart-controls">
+                <h3><i class="ti ti-chart-bar" style="color:var(--accent)"></i> Booking Trends & Reservations</h3>
+                <div class="period-tabs">
+                    <button class="period-tab" data-days="7" onclick="renderBookingChartFiltered(7)">7 Days</button>
+                    <button class="period-tab active" data-days="30" onclick="renderBookingChartFiltered(30)">30 Days</button>
+                    <button class="period-tab" data-days="90" onclick="renderBookingChartFiltered(90)">3 Months</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="bookingChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Bookings -->
+        <div class="admin-card">
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                <h3><i class="ti ti-clock" style="color:var(--accent)"></i> Recent Student Reservations</h3>
+                <a href="/admin/bookings.html" class="btn btn-outline btn-sm">
+                    View All Bookings <i class="ti ti-arrow-right"></i>
+                </a>
+            </div>
+            <div class="card-body no-pad">
+                <div class="table-wrapper">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Booking ID</th>
+                                <th>Student</th>
+                                <th>PG Property</th>
+                                <th>Move-in Date</th>
+                                <th>Sharing</th>
+                                <th>Stay Pref</th>
+                                <th>Status</th>
+                                <th>Reserved At</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recentBookingsBody">
+                            <!-- Loaded dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    </main>
+
+<!-- Booking Detail Drawer -->
+<div class="drawer-overlay" id="bookingDetailDrawer" onclick="if(event.target===this)closeDrawer('bookingDetailDrawer')">
+    <div class="admin-drawer" onclick="event.stopPropagation()">
+        <div class="drawer-head">
+            <h3><i class="ti ti-file-text" style="color:var(--accent)"></i> Booking Details</h3>
+            <button class="drawer-close" onclick="closeDrawer('bookingDetailDrawer')"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="drawer-body" id="bookingDetailBody"></div>
+        <div class="drawer-footer">
+            <button class="btn btn-success" id="btnConfirmBooking" onclick="confirmBookingAction()"><i class="ti ti-check"></i> Confirm Booking</button>
+            <button class="btn btn-danger" id="btnCancelBooking" onclick="cancelBookingAction()"><i class="ti ti-x"></i> Cancel Booking</button>
+            <button class="btn btn-outline" onclick="closeDrawer('bookingDetailDrawer')">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Cancel Booking Modal -->
+<div class="modal-overlay" id="cancelBookingModal">
+    <div class="modal-box">
+        <h3>Cancel Booking?</h3>
+        <p>Are you sure you want to cancel this student's reservation? The student will be notified.</p>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="closeModal('cancelBookingModal')">Keep Reservation</button>
+            <button class="btn btn-danger" onclick="cancelBookingConfirmed()"><i class="ti ti-x"></i> Cancel Reservation</button>
+        </div>
+    </div>
+</div>
+
+<script src="admin.js"></script>
+</body>
+</html>

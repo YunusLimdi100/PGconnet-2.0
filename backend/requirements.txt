@@ -1,6 +1,5 @@
 fastapi
 uvicorn
-mysql-connector-python
 python-jose[cryptography]
 bcrypt
 requests
