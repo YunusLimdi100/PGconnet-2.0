@@ -1,0 +1,39 @@
+# Minimal Render Blueprint for PGConnect 3.0 FastAPI backend (Free tier).
+# No secrets, database URLs, or automatic migrations are defined here.
+# Populate `sync: false` variables in the Render Dashboard before first start.
+services:
+  - type: web
+    name: pgconnect-api
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeploy: false
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.1
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: REFRESH_TOKEN_COOKIE_SAMESITE
+        value: lax
+      - key: REFRESH_TOKEN_COOKIE_SECURE
+        value: "true"
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "2"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: TRUSTED_PROXY_COUNT
+        value: "0"
+

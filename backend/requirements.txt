@@ -1,5 +1,19 @@
-fastapi
-uvicorn
-python-jose[cryptography]
-bcrypt
-requests
+# PGConnect 3.0 Backend Dependencies (pinned from verified Python 3.13.1 environment)
+fastapi==0.104.1
+uvicorn==0.43.0
+sqlalchemy==2.0.59
+alembic==1.20.1
+psycopg[binary]==3.3.11
+pydantic==2.12.3
+pydantic-settings==2.16.4
+PyJWT==2.12.1
+argon2-cffi==25.1.0
+email-validator==2.4.0
+boto3==1.45.8
+pillow==12.1.0
+python-multipart==0.0.22
+bcrypt==3.2.2
+
+# Testing
+pytest==8.4.2
+httpx==0.28.1

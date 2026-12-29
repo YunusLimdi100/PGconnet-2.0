@@ -1,9 +1,23 @@
 __pycache__/
 *.pyc
-.env
 venv/
 node_modules/
 .idea/
 .vscode/
 pgconnect.db
-*.db
+*.db
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Neon local metadata
+.neon
+
+# Backups and database dumps
+backups/
+*.dump
+
+# Frontend build output
+dist/
