@@ -188,23 +188,99 @@ def env():
 
 
 # ---------------------------------------------------------------------------
-# 1. Roles, escalation guards, and contractor authorization
+# 1. Retired legacy routes return 404 & absent from OpenAPI
 # ---------------------------------------------------------------------------
+
+
+def test_retired_legacy_booking_and_contractor_routes_return_404(env) -> None:
+    app, settings, sf = env
+    admin_id, admin_headers = _create_account(
+        sf, settings, email="ret-admin@example.com", role=UserRole.ADMIN
+    )
+    _u_id, user_headers = _create_account(sf, settings, email="ret-student@example.com")
+    _p_id, provider_headers = _create_account(
+        sf, settings, email="ret-provider@example.com", role=UserRole.CONTRACTOR
+    )
+    pg_id = _create_listing(sf, admin_id, title="Oak Stay")
+    fake_id = str(uuid.uuid4())
+
+    retired_calls: list[tuple[str, str, dict[str, Any] | None]] = [
+        # bookings_router (4)
+        ("POST", "/api/v1/users/me/booking-requests", {"listing_id": str(pg_id), "move_in_date": _future_date(10).isoformat()}),
+        ("GET", "/api/v1/users/me/booking-requests", None),
+        ("GET", f"/api/v1/users/me/booking-requests/{fake_id}", None),
+        ("POST", f"/api/v1/users/me/booking-requests/{fake_id}/cancel", {}),
+        # contractor_router (6)
+        ("GET", "/api/v1/contractor/listings", None),
+        ("PATCH", f"/api/v1/contractor/listings/{pg_id}", {"price": 10000}),
+        ("GET", "/api/v1/contractor/booking-requests", None),
+        ("GET", f"/api/v1/contractor/booking-requests/{fake_id}", None),
+        ("POST", f"/api/v1/contractor/booking-requests/{fake_id}/approve", {}),
+        ("POST", f"/api/v1/contractor/booking-requests/{fake_id}/reject", {"decision_note": "No"}),
+        # admin_bookings_router (7)
+        ("POST", "/api/v1/admin/contractor-assignments", {"contractor_id": fake_id, "listing_id": str(pg_id)}),
+        ("DELETE", f"/api/v1/admin/contractor-assignments/{fake_id}", None),
+        ("GET", "/api/v1/admin/contractor-assignments", None),
+        ("GET", "/api/v1/admin/booking-requests", None),
+        ("GET", f"/api/v1/admin/booking-requests/{fake_id}", None),
+        ("POST", f"/api/v1/admin/booking-requests/{fake_id}/approve", {}),
+        ("POST", f"/api/v1/admin/booking-requests/{fake_id}/reject", {"decision_note": "No"}),
+        # legacy contractor media routes (4)
+        ("GET", f"/api/v1/contractor/listings/{pg_id}/images", None),
+        ("POST", f"/api/v1/contractor/listings/{pg_id}/images", None),
+        ("PATCH", f"/api/v1/contractor/listings/{pg_id}/images/{fake_id}", {"is_primary": True}),
+        ("DELETE", f"/api/v1/contractor/listings/{pg_id}/images/{fake_id}", None),
+    ]
+
+    for actor_headers in ({}, user_headers, provider_headers, admin_headers):
+        for method, path, body in retired_calls:
+            resp = _req(app, method, path, json=body, headers=actor_headers)
+            assert resp.status_code == 404, f"Expected 404 for {method} {path}, got {resp.status_code}"
+
+
+def test_retired_routes_absent_from_openapi_and_active_routes_present(env) -> None:
+    app, _settings, _sf = env
+    schema = app.openapi()
+    paths = set(schema["paths"].keys())
+
+    # Zero retired legacy paths advertised.
+    for path in paths:
+        assert "booking-requests" not in path, f"Retired path leaked: {path}"
+        assert "/contractor/" not in path, f"Retired path leaked: {path}"
+        assert "contractor-assignments" not in path, f"Retired path leaked: {path}"
+
+    # All core active PGConnect 3.0 routes remain documented.
+    for expected in (
+        "/api/v1/health",
+        "/api/v1/ready",
+        "/api/v1/listings",
+        "/api/v1/listings/{listing_id}",
+        "/api/v1/listings/{listing_id}/images",
+        "/api/v1/users/me/shortlist",
+        "/api/v1/users/me/inquiries",
+        "/api/v1/users/me/inquiries/{inquiry_id}",
+        "/api/v1/users/me/inquiries/{inquiry_id}/withdraw",
+        "/api/v1/provider/listings",
+        "/api/v1/provider/listings/{listing_id}/images",
+        "/api/v1/provider/listings/{listing_id}/images/{image_id}",
+        "/api/v1/provider/inquiries",
+        "/api/v1/provider/inquiries/{inquiry_id}/status",
+        "/api/v1/admin/users",
+        "/api/v1/admin/listings",
+        "/api/v1/admin/listings/{listing_id}/images",
+    ):
+        assert expected in paths, f"Expected active route missing from OpenAPI: {expected}"
 
 
 def test_role_guards_and_privilege_escalation_blocked(env) -> None:
     app, settings, sf = env
-    admin_id, admin_headers = _create_account(
+    _admin_id, _admin_headers = _create_account(
         sf, settings, email="admin@example.com", role=UserRole.ADMIN
     )
-    user_id, user_headers = _create_account(sf, settings, email="student@example.com")
-    c1_id, c1_headers = _create_account(
+    _user_id, user_headers = _create_account(sf, settings, email="student@example.com")
+    _c1_id, c1_headers = _create_account(
         sf, settings, email="contractor1@example.com", role=UserRole.CONTRACTOR
     )
-    _c2_id, c2_headers = _create_account(
-        sf, settings, email="contractor2@example.com", role=UserRole.CONTRACTOR
-    )
-    pg_id = _create_listing(sf, admin_id, title="Oak Stay")
 
     # Public registration cannot create contractor or admin.
     for role_attempt in ("contractor", "admin"):
@@ -232,407 +308,10 @@ def test_role_guards_and_privilege_escalation_blocked(env) -> None:
         )
         assert r.status_code == 422
 
-    # Contractor cannot access admin endpoints; user cannot access contractor endpoints.
-    assert _req(app, "GET", "/api/v1/admin/booking-requests", headers=c1_headers).status_code == 403
-    assert (
-        _req(
-            app,
-            "POST",
-            "/api/v1/admin/contractor-assignments",
-            json={"contractor_id": str(c1_id), "listing_id": str(pg_id)},
-            headers=c1_headers,
-        ).status_code
-        == 403
-    )
-    assert _req(app, "GET", "/api/v1/contractor/listings", headers=user_headers).status_code == 403
-
-    # Assign pg_id to contractor 1 only.
-    assign = _req(
-        app,
-        "POST",
-        "/api/v1/admin/contractor-assignments",
-        json={"contractor_id": str(c1_id), "listing_id": str(pg_id)},
-        headers=admin_headers,
-    )
-    assert assign.status_code == 201
-
-    # Contractor 1 sees & edits business fields; cannot alter status/rating/audit metadata.
-    assert _req(app, "GET", "/api/v1/contractor/listings", headers=c1_headers).json()["total"] == 1
-    assert (
-        _req(
-            app,
-            "PATCH",
-            f"/api/v1/contractor/listings/{pg_id}",
-            json={"price": 14000, "amenities": ["wifi", "gym"]},
-            headers=c1_headers,
-        ).status_code
-        == 200
-    )
-    for forbidden in (
-        {"status": "inactive"},
-        {"rating": 5.0},
-        {"created_by_user_id": str(user_id)},
-        {"contractor_id": str(c1_id)},
-    ):
-        assert (
-            _req(
-                app,
-                "PATCH",
-                f"/api/v1/contractor/listings/{pg_id}",
-                json=forbidden,
-                headers=c1_headers,
-            ).status_code
-            == 422
-        )
-
-    # Contractor 2 cannot see or modify Contractor 1's listing.
-    assert _req(app, "GET", "/api/v1/contractor/listings", headers=c2_headers).json()["total"] == 0
-    assert (
-        _req(
-            app,
-            "PATCH",
-            f"/api/v1/contractor/listings/{pg_id}",
-            json={"price": 1},
-            headers=c2_headers,
-        ).status_code
-        == 404
-    )
-
-
-# ---------------------------------------------------------------------------
-# 2. Contractor assignment validation & removal safety
-# ---------------------------------------------------------------------------
-
-
-def test_contractor_assignments_validation_and_removal_preserves_history(env) -> None:
-    app, settings, sf = env
-    admin_id, admin_headers = _create_account(
-        sf, settings, email="admin@example.com", role=UserRole.ADMIN
-    )
-    user_id, user_headers = _create_account(sf, settings, email="user@example.com")
-    c_id, c_headers = _create_account(
-        sf, settings, email="contractor@example.com", role=UserRole.CONTRACTOR
-    )
-    disabled_c_id, _ = _create_account(
-        sf,
-        settings,
-        email="disabled_c@example.com",
-        role=UserRole.CONTRACTOR,
-        status=UserStatus.DISABLED,
-    )
-    pg_id = _create_listing(sf, admin_id, title="River View PG")
-
-    # Cannot assign regular user, admin, or disabled contractor.
-    assert (
-        _req(
-            app,
-            "POST",
-            "/api/v1/admin/contractor-assignments",
-            json={"contractor_id": str(user_id), "listing_id": str(pg_id)},
-            headers=admin_headers,
-        ).status_code
-        == 400
-    )
-    assert (
-        _req(
-            app,
-            "POST",
-            "/api/v1/admin/contractor-assignments",
-            json={"contractor_id": str(admin_id), "listing_id": str(pg_id)},
-            headers=admin_headers,
-        ).status_code
-        == 400
-    )
-    assert (
-        _req(
-            app,
-            "POST",
-            "/api/v1/admin/contractor-assignments",
-            json={"contractor_id": str(disabled_c_id), "listing_id": str(pg_id)},
-            headers=admin_headers,
-        ).status_code
-        == 400
-    )
-
-    # Valid assignment succeeds; duplicate rejected with 409.
-    first = _req(
-        app,
-        "POST",
-        "/api/v1/admin/contractor-assignments",
-        json={"contractor_id": str(c_id), "listing_id": str(pg_id)},
-        headers=admin_headers,
-    )
-    assert first.status_code == 201
-    assignment_id = first.json()["id"]
-    dup = _req(
-        app,
-        "POST",
-        "/api/v1/admin/contractor-assignments",
-        json={"contractor_id": str(c_id), "listing_id": str(pg_id)},
-        headers=admin_headers,
-    )
-    assert dup.status_code == 409
-
-    # Create a booking request for this listing.
-    bk = _req(
-        app,
-        "POST",
-        "/api/v1/users/me/booking-requests",
-        json={"listing_id": str(pg_id), "move_in_date": _future_date(14).isoformat()},
-        headers=user_headers,
-    )
-    assert bk.status_code == 201
-    booking_id = bk.json()["id"]
-
-    # Remove assignment -> contractor loses access immediately, listing & history preserved.
-    removed = _req(
-        app,
-        "DELETE",
-        f"/api/v1/admin/contractor-assignments/{assignment_id}",
-        headers=admin_headers,
-    )
-    assert removed.status_code == 200
-    assert (
-        _req(
-            app,
-            "GET",
-            f"/api/v1/contractor/booking-requests/{booking_id}",
-            headers=c_headers,
-        ).status_code
-        == 404
-    )
-    assert (
-        _req(
-            app,
-            "PATCH",
-            f"/api/v1/contractor/listings/{pg_id}",
-            json={"price": 9000},
-            headers=c_headers,
-        ).status_code
-        == 404
-    )
-
-    # Listing and booking history remain intact for admin & user.
-    admin_bk = _req(
-        app,
-        "GET",
-        f"/api/v1/admin/booking-requests/{booking_id}",
-        headers=admin_headers,
-    )
-    assert admin_bk.status_code == 200
-    assert len(admin_bk.json()["history"]) == 1
-    with sf() as db:
-        assert listing_repository.get_by_id(db, pg_id) is not None
-
-
-# ---------------------------------------------------------------------------
-# 3. Booking lifecycle, duplicate protection, history, and cancellation policy
-# ---------------------------------------------------------------------------
-
-
-def test_booking_lifecycle_duplicates_isolation_and_history(env) -> None:
-    app, settings, sf = env
-    admin_id, admin_headers = _create_account(
-        sf, settings, email="admin@example.com", role=UserRole.ADMIN
-    )
-    _u1_id, u1_headers = _create_account(sf, settings, email="alice@example.com")
-    _u2_id, u2_headers = _create_account(sf, settings, email="bob@example.com")
-    c1_id, c1_headers = _create_account(
-        sf, settings, email="c1@example.com", role=UserRole.CONTRACTOR
-    )
-    _c2_id, c2_headers = _create_account(
-        sf, settings, email="c2@example.com", role=UserRole.CONTRACTOR
-    )
-
-    active_pg = _create_listing(sf, admin_id, title="Active Stay")
-    draft_pg = _create_listing(sf, admin_id, title="Draft Stay", status=ListingStatus.DRAFT)
-    _req(
-        app,
-        "POST",
-        "/api/v1/admin/contractor-assignments",
-        json={"contractor_id": str(c1_id), "listing_id": str(active_pg)},
-        headers=admin_headers,
-    )
-
-    # Invalid dates and draft/missing listings rejected.
-    assert (
-        _req(
-            app,
-            "POST",
-            "/api/v1/users/me/booking-requests",
-            json={"listing_id": str(active_pg), "move_in_date": _future_date(-1).isoformat()},
-            headers=u1_headers,
-        ).status_code
-        == 422
-    )
-    assert (
-        _req(
-            app,
-            "POST",
-            "/api/v1/users/me/booking-requests",
-            json={"listing_id": str(active_pg), "move_in_date": _future_date(400).isoformat()},
-            headers=u1_headers,
-        ).status_code
-        == 422
-    )
-    assert (
-        _req(
-            app,
-            "POST",
-            "/api/v1/users/me/booking-requests",
-            json={"listing_id": str(draft_pg), "move_in_date": _future_date(5).isoformat()},
-            headers=u1_headers,
-        ).status_code
-        == 404
-    )
-
-    # Alice creates pending request.
-    created = _req(
-        app,
-        "POST",
-        "/api/v1/users/me/booking-requests",
-        json={"listing_id": str(active_pg), "move_in_date": _future_date(10).isoformat()},
-        headers=u1_headers,
-    )
-    assert created.status_code == 201
-    b1_id = created.json()["id"]
-    assert created.json()["status"] == "pending"
-    assert len(created.json()["history"]) == 1
-    assert created.json()["history"][0]["previous_status"] is None
-    assert created.json()["history"][0]["new_status"] == "pending"
-
-    # Duplicate active (pending) request rejected.
-    dup = _req(
-        app,
-        "POST",
-        "/api/v1/users/me/booking-requests",
-        json={"listing_id": str(active_pg), "move_in_date": _future_date(12).isoformat()},
-        headers=u1_headers,
-    )
-    assert dup.status_code == 409
-
-    # Isolation: Bob and unassigned Contractor 2 cannot see or act on Alice's booking.
-    assert _req(app, "GET", f"/api/v1/users/me/booking-requests/{b1_id}", headers=u2_headers).status_code == 404
-    assert _req(app, "POST", f"/api/v1/users/me/booking-requests/{b1_id}/cancel", headers=u2_headers).status_code == 404
-    assert (
-        _req(
-            app,
-            "POST",
-            f"/api/v1/contractor/booking-requests/{b1_id}/approve",
-            headers=c2_headers,
-        ).status_code
-        == 404
-    )
-
-    # Reject requires non-blank note.
-    assert (
-        _req(
-            app,
-            "POST",
-            f"/api/v1/contractor/booking-requests/{b1_id}/reject",
-            json={"decision_note": "   "},
-            headers=c1_headers,
-        ).status_code
-        == 422
-    )
-
-    # Contractor 1 rejects b1 -> terminal state, history appended.
-    rej = _req(
-        app,
-        "POST",
-        f"/api/v1/contractor/booking-requests/{b1_id}/reject",
-        json={"decision_note": "Requested date not feasible."},
-        headers=c1_headers,
-    )
-    assert rej.status_code == 200
-    assert rej.json()["status"] == "rejected"
-    assert len(rej.json()["history"]) == 2
-    assert rej.json()["history"][1]["previous_status"] == "pending"
-    assert rej.json()["history"][1]["new_status"] == "rejected"
-
-    # Terminal transitions rejected with 409.
-    assert (
-        _req(
-            app,
-            "POST",
-            f"/api/v1/contractor/booking-requests/{b1_id}/approve",
-            headers=c1_headers,
-        ).status_code
-        == 409
-    )
-
-    # After rejection, Alice may submit a NEW request for the same listing.
-    created2 = _req(
-        app,
-        "POST",
-        "/api/v1/users/me/booking-requests",
-        json={"listing_id": str(active_pg), "move_in_date": _future_date(20).isoformat()},
-        headers=u1_headers,
-    )
-    assert created2.status_code == 201
-    b2_id = created2.json()["id"]
-
-    # Admin approves b2 regardless of assignment.
-    approved = _req(
-        app,
-        "POST",
-        f"/api/v1/admin/booking-requests/{b2_id}/approve",
-        json={"decision_note": "Approved for follow-up."},
-        headers=admin_headers,
-    )
-    assert approved.status_code == 200
-    assert approved.json()["status"] == "approved"
-
-    # Duplicate request while approved is also rejected with 409.
-    dup_approved = _req(
-        app,
-        "POST",
-        "/api/v1/users/me/booking-requests",
-        json={"listing_id": str(active_pg), "move_in_date": _future_date(25).isoformat()},
-        headers=u1_headers,
-    )
-    assert dup_approved.status_code == 409
-
-    # User may cancel approved request BEFORE move_in_date.
-    cancelled = _req(
-        app,
-        "POST",
-        f"/api/v1/users/me/booking-requests/{b2_id}/cancel",
-        json={"note": "Plans changed."},
-        headers=u1_headers,
-    )
-    assert cancelled.status_code == 200
-    assert cancelled.json()["status"] == "cancelled"
-    assert len(cancelled.json()["history"]) == 3
-
-    # Approved request ON move_in_date cannot be cancelled by user (409).
-    b3 = _req(
-        app,
-        "POST",
-        "/api/v1/users/me/booking-requests",
-        json={"listing_id": str(active_pg), "move_in_date": _future_date(0).isoformat()},
-        headers=u1_headers,
-    )
-    assert b3.status_code == 201
-    b3_id = b3.json()["id"]
-    assert (
-        _req(
-            app,
-            "POST",
-            f"/api/v1/admin/booking-requests/{b3_id}/approve",
-            headers=admin_headers,
-        ).status_code
-        == 200
-    )
-    assert (
-        _req(
-            app,
-            "POST",
-            f"/api/v1/users/me/booking-requests/{b3_id}/cancel",
-            headers=u1_headers,
-        ).status_code
-        == 409
-    )
+    # Active authorization boundaries remain intact.
+    assert _req(app, "GET", "/api/v1/admin/users", headers=c1_headers).status_code == 403
+    assert _req(app, "GET", "/api/v1/provider/listings", headers=user_headers).status_code == 403
+    assert _req(app, "GET", "/api/v1/provider/listings", headers=c1_headers).status_code == 200
 
 
 # ---------------------------------------------------------------------------

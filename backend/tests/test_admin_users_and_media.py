@@ -286,7 +286,8 @@ def test_admin_user_management_roles_status_and_protections(env) -> None:
     )
     assert revoked.status_code == 200
     assert revoked.json()["role"] == "user"
-    assert _req(app, "GET", "/api/v1/contractor/listings", headers=user_headers).status_code == 403
+    assert _req(app, "GET", "/api/v1/provider/listings", headers=user_headers).status_code == 403
+    assert _req(app, "GET", "/api/v1/contractor/listings", headers=user_headers).status_code == 404
     with sf() as db:
         assignments, total, _ = contractor_service.list_assignments(db, contractor_id=user_id)
         assert total == 1
@@ -472,33 +473,62 @@ def test_contractor_media_isolation_public_visibility_and_ordering(env) -> None:
     admin_id, admin_headers = _create_account(
         sf, settings, email="admin@example.com", role=UserRole.ADMIN
     )
-    c1_id, c1_headers = _create_account(
+    _p1_id, p1_headers = _create_account(
         sf, settings, email="c1@example.com", role=UserRole.CONTRACTOR
     )
-    _c2_id, c2_headers = _create_account(
+    _p2_id, p2_headers = _create_account(
         sf, settings, email="c2@example.com", role=UserRole.CONTRACTOR
     )
-    active_pg = _create_listing(sf, admin_id, status=ListingStatus.ACTIVE)
+    active_pg = _req(
+        app,
+        "POST",
+        "/api/v1/provider/listings",
+        json={
+            "title": "Provider Active PG",
+            "city": "Bengaluru",
+            "price": 12000,
+            "room_type": "double",
+            "amenities": ["wifi"],
+            "status": "active",
+        },
+        headers=p1_headers,
+    ).json()["id"]
     draft_pg = _create_listing(sf, admin_id, status=ListingStatus.DRAFT)
 
-    with sf() as db:
-        contractor_service.create_assignment(
-            db, contractor_id=c1_id, listing_id=active_pg, assigned_by_user_id=admin_id
-        )
+    # Retired legacy contractor media endpoints must return 404.
+    assert (
+        _req(
+            app,
+            "GET",
+            f"/api/v1/contractor/listings/{active_pg}/images",
+            headers=p1_headers,
+        ).status_code
+        == 404
+    )
+    assert (
+        _req(
+            app,
+            "POST",
+            f"/api/v1/contractor/listings/{active_pg}/images",
+            headers=p1_headers,
+            files={"file": ("legacy.jpg", _make_image_bytes("JPEG"), "image/jpeg")},
+        ).status_code
+        == 404
+    )
 
-    # Contractor 1 uploads two images to assigned listing; Contractor 2 blocked.
+    # Provider 1 uploads two images to owned listing; Provider 2 blocked (404).
     img1 = _req(
         app,
         "POST",
-        f"/api/v1/contractor/listings/{active_pg}/images",
-        headers=c1_headers,
+        f"/api/v1/provider/listings/{active_pg}/images",
+        headers=p1_headers,
         files={"file": ("one.jpg", _make_image_bytes("JPEG"), "image/jpeg")},
     )
     img2 = _req(
         app,
         "POST",
-        f"/api/v1/contractor/listings/{active_pg}/images",
-        headers=c1_headers,
+        f"/api/v1/provider/listings/{active_pg}/images",
+        headers=p1_headers,
         files={"file": ("two.png", _make_image_bytes("PNG"), "image/png")},
     )
     assert img1.status_code == 201 and img2.status_code == 201
@@ -508,8 +538,8 @@ def test_contractor_media_isolation_public_visibility_and_ordering(env) -> None:
         _req(
             app,
             "POST",
-            f"/api/v1/contractor/listings/{active_pg}/images",
-            headers=c2_headers,
+            f"/api/v1/provider/listings/{active_pg}/images",
+            headers=p2_headers,
             files={"file": ("sneak.jpg", _make_image_bytes("JPEG"), "image/jpeg")},
         ).status_code
         == 404
@@ -518,8 +548,8 @@ def test_contractor_media_isolation_public_visibility_and_ordering(env) -> None:
         _req(
             app,
             "DELETE",
-            f"/api/v1/contractor/listings/{active_pg}/images/{img1_id}",
-            headers=c2_headers,
+            f"/api/v1/provider/listings/{active_pg}/images/{img1_id}",
+            headers=p2_headers,
         ).status_code
         == 404
     )
@@ -539,9 +569,9 @@ def test_contractor_media_isolation_public_visibility_and_ordering(env) -> None:
     promoted = _req(
         app,
         "PATCH",
-        f"/api/v1/contractor/listings/{active_pg}/images/{img2_id}",
+        f"/api/v1/provider/listings/{active_pg}/images/{img2_id}",
         json={"is_primary": True, "display_order": 0},
-        headers=c1_headers,
+        headers=p1_headers,
     )
     assert promoted.status_code == 200
     assert promoted.json()["is_primary"] is True

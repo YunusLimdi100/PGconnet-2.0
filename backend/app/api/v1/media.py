@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
-from backend.app.api.deps import get_app_settings, require_admin, require_contractor
+from backend.app.api.deps import get_app_settings, require_admin
 from backend.app.core.config import Settings
 from backend.app.core.rate_limit import enforce_rate_limit
 from backend.app.db.session import get_db
@@ -263,113 +263,6 @@ def get_public_listing_images(
         for img in images
     ]
     return ListingImageListPublicResponse(items=items, total=len(items))
-
-
-# ---------------------------------------------------------------------------
-# Contractor listing images (assigned listings only)
-# ---------------------------------------------------------------------------
-
-
-@router.get(
-    "/contractor/listings/{listing_id}/images",
-    response_model=ListingImageListManageResponse,
-)
-def list_contractor_listing_images(
-    listing_id: uuid.UUID,
-    request: Request,
-    contractor: User = Depends(require_contractor),
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_app_settings),
-) -> ListingImageListManageResponse:
-    storage = _get_optional_storage(request, settings)
-    try:
-        images = listing_image_service.list_managed_images(
-            db, listing_id=listing_id, contractor_id=contractor.id
-        )
-    except MediaListingNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Listing not found.",
-        ) from exc
-
-    items = [
-        ListingImageManageResponse.model_validate(
-            listing_image_service.serialize_manage_image(img, storage)
-        )
-        for img in images
-    ]
-    return ListingImageListManageResponse(items=items, total=len(items))
-
-
-@router.post(
-    "/contractor/listings/{listing_id}/images",
-    response_model=ListingImageManageResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def upload_contractor_listing_image(
-    listing_id: uuid.UUID,
-    request: Request,
-    file: UploadFile = File(...),
-    contractor: User = Depends(require_contractor),
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_app_settings),
-) -> ListingImageManageResponse:
-    return await _handle_upload(
-        listing_id=listing_id,
-        file=file,
-        request=request,
-        actor=contractor,
-        db=db,
-        settings=settings,
-        contractor_id=contractor.id,
-    )
-
-
-@router.patch(
-    "/contractor/listings/{listing_id}/images/{image_id}",
-    response_model=ListingImageManageResponse,
-)
-def update_contractor_listing_image(
-    listing_id: uuid.UUID,
-    image_id: uuid.UUID,
-    payload: ListingImageUpdateRequest,
-    request: Request,
-    contractor: User = Depends(require_contractor),
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_app_settings),
-) -> ListingImageManageResponse:
-    return _handle_update(
-        listing_id=listing_id,
-        image_id=image_id,
-        payload=payload,
-        request=request,
-        db=db,
-        settings=settings,
-        contractor_id=contractor.id,
-    )
-
-
-@router.delete(
-    "/contractor/listings/{listing_id}/images/{image_id}",
-    response_model=MessageResponse,
-)
-def delete_contractor_listing_image(
-    listing_id: uuid.UUID,
-    image_id: uuid.UUID,
-    request: Request,
-    contractor: User = Depends(require_contractor),
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_app_settings),
-) -> MessageResponse:
-    return _handle_delete(
-        listing_id=listing_id,
-        image_id=image_id,
-        request=request,
-        actor=contractor,
-        db=db,
-        settings=settings,
-        contractor_id=contractor.id,
-    )
 
 
 # ---------------------------------------------------------------------------

@@ -180,7 +180,7 @@ def test_media_upload_and_delete_rate_limits_return_429() -> None:
         pg = _req(
             app,
             "POST",
-            "/api/v1/admin/listings",
+            "/api/v1/provider/listings",
             json={
                 "title": "Rate Limit PG",
                 "city": "Pune",
@@ -188,21 +188,10 @@ def test_media_upload_and_delete_rate_limits_return_429() -> None:
                 "room_type": "double",
                 "status": "active",
             },
-            headers=admin_h,
+            headers=c_h,
         )
         assert pg.status_code == 201
         pg_id = pg.json()["id"]
-
-        assert (
-            _req(
-                app,
-                "POST",
-                "/api/v1/admin/contractor-assignments",
-                json={"contractor_id": str(c_id), "listing_id": pg_id},
-                headers=admin_h,
-            ).status_code
-            == 201
-        )
 
         # Admin upload rate limit.
         a_up1 = _req(
@@ -223,11 +212,11 @@ def test_media_upload_and_delete_rate_limits_return_429() -> None:
         assert a_up2.status_code == 429
         assert "retry-after" in a_up2.headers
 
-        # Contractor upload rate limit.
+        # Provider upload rate limit.
         c_up1 = _req(
             app,
             "POST",
-            f"/api/v1/contractor/listings/{pg_id}/images",
+            f"/api/v1/provider/listings/{pg_id}/images",
             headers=c_h,
             files={"file": ("c1.png", _img_bytes("PNG"), "image/png")},
         )
@@ -235,7 +224,7 @@ def test_media_upload_and_delete_rate_limits_return_429() -> None:
         c_up2 = _req(
             app,
             "POST",
-            f"/api/v1/contractor/listings/{pg_id}/images",
+            f"/api/v1/provider/listings/{pg_id}/images",
             headers=c_h,
             files={"file": ("c2.png", _img_bytes("PNG"), "image/png")},
         )
@@ -264,12 +253,12 @@ def test_media_upload_and_delete_rate_limits_return_429() -> None:
         assert a_del2.status_code == 429
         assert "retry-after" in a_del2.headers
 
-        # Contractor delete rate limit.
+        # Provider delete rate limit.
         assert (
             _req(
                 app,
                 "DELETE",
-                f"/api/v1/contractor/listings/{pg_id}/images/{img_c_id}",
+                f"/api/v1/provider/listings/{pg_id}/images/{img_c_id}",
                 headers=c_h,
             ).status_code
             == 200
@@ -277,7 +266,7 @@ def test_media_upload_and_delete_rate_limits_return_429() -> None:
         c_del2 = _req(
             app,
             "DELETE",
-            f"/api/v1/contractor/listings/{pg_id}/images/{uuid.uuid4()}",
+            f"/api/v1/provider/listings/{pg_id}/images/{uuid.uuid4()}",
             headers=c_h,
         )
         assert c_del2.status_code == 429
@@ -420,22 +409,22 @@ def test_primary_image_consistency_and_pending_deletion_recovery() -> None:
 def test_cross_domain_lifecycle_end_to_end() -> None:
     app, settings, sf, _storage, engine = _create_env()
     try:
-        admin_id, admin_h = _create_account(
+        _admin_id, admin_h = _create_account(
             sf, settings, email="admin@example.com", role=UserRole.ADMIN
         )
-        c1_id, c1_h = _create_account(sf, settings, email="c1@example.com")
-        c2_id, c2_h = _create_account(sf, settings, email="c2@example.com")
+        p1_id, p1_h = _create_account(sf, settings, email="p1@example.com")
+        p2_id, p2_h = _create_account(sf, settings, email="p2@example.com")
         _u_id, user_h = _create_account(sf, settings, email="student@example.com")
 
-        # Promote c1 and c2 to contractors.
-        assert _req(app, "POST", f"/api/v1/admin/contractors/{c1_id}/promote", headers=admin_h).status_code == 200
-        assert _req(app, "POST", f"/api/v1/admin/contractors/{c2_id}/promote", headers=admin_h).status_code == 200
+        # Promote p1 and p2 to Property Providers (internal role='contractor').
+        assert _req(app, "POST", f"/api/v1/admin/contractors/{p1_id}/promote", headers=admin_h).status_code == 200
+        assert _req(app, "POST", f"/api/v1/admin/contractors/{p2_id}/promote", headers=admin_h).status_code == 200
 
-        # Admin creates active listing and assigns to c1 (created_by_user_id stays admin).
+        # p1 creates active listing directly owned by p1.
         pg_resp = _req(
             app,
             "POST",
-            "/api/v1/admin/listings",
+            "/api/v1/provider/listings",
             json={
                 "title": "Integration PG",
                 "city": "Bengaluru",
@@ -444,30 +433,20 @@ def test_cross_domain_lifecycle_end_to_end() -> None:
                 "amenities": ["wifi", "ac"],
                 "status": "active",
             },
-            headers=admin_h,
+            headers=p1_h,
         )
         assert pg_resp.status_code == 201
         pg_id = pg_resp.json()["id"]
-        assert pg_resp.json()["created_by_user_id"] == str(admin_id)
+        assert pg_resp.json()["owner_user_id"] == str(p1_id)
 
-        assign1 = _req(
-            app,
-            "POST",
-            "/api/v1/admin/contractor-assignments",
-            json={"contractor_id": str(c1_id), "listing_id": pg_id},
-            headers=admin_h,
-        )
-        assert assign1.status_code == 201
-        assign1_id = assign1.json()["id"]
-
-        # c1 updates price and uploads image; c2 cannot access either.
+        # p1 updates price and uploads image; p2 cannot access either.
         assert (
             _req(
                 app,
                 "PATCH",
-                f"/api/v1/contractor/listings/{pg_id}",
+                f"/api/v1/provider/listings/{pg_id}",
                 json={"price": 13500},
-                headers=c1_h,
+                headers=p1_h,
             ).status_code
             == 200
         )
@@ -475,8 +454,8 @@ def test_cross_domain_lifecycle_end_to_end() -> None:
             _req(
                 app,
                 "POST",
-                f"/api/v1/contractor/listings/{pg_id}/images",
-                headers=c1_h,
+                f"/api/v1/provider/listings/{pg_id}/images",
+                headers=p1_h,
                 files={"file": ("cover.webp", _img_bytes("WEBP"), "image/webp")},
             ).status_code
             == 201
@@ -485,27 +464,44 @@ def test_cross_domain_lifecycle_end_to_end() -> None:
             _req(
                 app,
                 "PATCH",
-                f"/api/v1/contractor/listings/{pg_id}",
+                f"/api/v1/provider/listings/{pg_id}",
                 json={"price": 1},
-                headers=c2_h,
+                headers=p2_h,
             ).status_code
             == 404
         )
 
-        # User shortlists listing and submits a booking request.
+        # User shortlists listing and submits a consent-bound inquiry (retired booking returns 404).
         assert _req(app, "POST", f"/api/v1/users/me/shortlist/{pg_id}", headers=user_h).status_code == 201
-        bk = _req(
+        assert (
+            _req(
+                app,
+                "POST",
+                "/api/v1/users/me/booking-requests",
+                json={"listing_id": pg_id, "move_in_date": _future_date(15)},
+                headers=user_h,
+            ).status_code
+            == 404
+        )
+        inq = _req(
             app,
             "POST",
-            "/api/v1/users/me/booking-requests",
-            json={"listing_id": pg_id, "move_in_date": _future_date(15)},
+            "/api/v1/users/me/inquiries",
+            json={
+                "listing_id": pg_id,
+                "confirm_contact_share": True,
+                "contact_name": "Student",
+                "contact_phone": "+919876543210",
+                "contact_email": "student@example.com",
+                "message": "Interested!",
+            },
             headers=user_h,
         )
-        assert bk.status_code == 201
-        bk_id = bk.json()["id"]
+        assert inq.status_code == 201, inq.text
+        inq_id = inq.json()["id"]
 
         # Listing deactivated -> hidden from public browse, images, and shortlist.
-        assert _req(app, "DELETE", f"/api/v1/admin/listings/{pg_id}", headers=admin_h).status_code == 200
+        assert _req(app, "DELETE", f"/api/v1/provider/listings/{pg_id}", headers=p1_h).status_code == 200
         assert _req(app, "GET", f"/api/v1/listings/{pg_id}").status_code == 404
         assert _req(app, "GET", f"/api/v1/listings/{pg_id}/images").status_code == 404
         assert _req(app, "GET", "/api/v1/users/me/shortlist", headers=user_h).json()["total"] == 0
@@ -515,60 +511,63 @@ def test_cross_domain_lifecycle_end_to_end() -> None:
             _req(
                 app,
                 "PATCH",
-                f"/api/v1/admin/listings/{pg_id}",
+                f"/api/v1/provider/listings/{pg_id}",
                 json={"status": "active"},
-                headers=admin_h,
+                headers=p1_h,
             ).status_code
             == 200
         )
         assert _req(app, "GET", "/api/v1/users/me/shortlist", headers=user_h).json()["total"] == 1
         assert _req(app, "GET", f"/api/v1/listings/{pg_id}/images").json()["total"] == 1
 
-        # c1 approves booking -> user sees history.
+        # p1 marks inquiry contacted; p2 cannot access; student withdraws.
         assert (
             _req(
                 app,
-                "POST",
-                f"/api/v1/contractor/booking-requests/{bk_id}/approve",
-                json={"decision_note": "Welcome."},
-                headers=c1_h,
+                "GET",
+                f"/api/v1/provider/inquiries/{inq_id}",
+                headers=p2_h,
             ).status_code
-            == 200
+            == 404
         )
-        user_bk = _req(app, "GET", f"/api/v1/users/me/booking-requests/{bk_id}", headers=user_h).json()
-        assert user_bk["status"] == "approved"
-        assert len(user_bk["history"]) == 2
-
-        # Unassign c1 -> c1 loses access immediately; assign c2 -> c2 sees preserved history.
-        assert _req(app, "DELETE", f"/api/v1/admin/contractor-assignments/{assign1_id}", headers=admin_h).status_code == 200
-        assert _req(app, "GET", f"/api/v1/contractor/booking-requests/{bk_id}", headers=c1_h).status_code == 404
-
-        assert (
-            _req(
-                app,
-                "POST",
-                "/api/v1/admin/contractor-assignments",
-                json={"contractor_id": str(c2_id), "listing_id": pg_id},
-                headers=admin_h,
-            ).status_code
-            == 201
-        )
-        c2_bk = _req(app, "GET", f"/api/v1/contractor/booking-requests/{bk_id}", headers=c2_h)
-        assert c2_bk.status_code == 200
-        assert len(c2_bk.json()["history"]) == 2
-
-        # Admin disables c2 -> c2 loses access immediately.
         assert (
             _req(
                 app,
                 "PATCH",
-                f"/api/v1/admin/users/{c2_id}/status",
+                f"/api/v1/provider/inquiries/{inq_id}/status",
+                json={"status": "contacted", "note": "Called student."},
+                headers=p1_h,
+            ).status_code
+            == 200
+        )
+        user_inq = _req(app, "GET", f"/api/v1/users/me/inquiries/{inq_id}", headers=user_h).json()
+        assert user_inq["status"] == "contacted"
+        assert len(user_inq["history"]) == 2
+
+        wd = _req(
+            app,
+            "POST",
+            f"/api/v1/users/me/inquiries/{inq_id}/withdraw",
+            json={"note": "Found a room."},
+            headers=user_h,
+        )
+        assert wd.status_code == 200
+        assert wd.json()["status"] == "withdrawn"
+        assert len(wd.json()["history"]) == 3
+
+        # Admin disables p1 -> p1 loses access immediately and active listing is deactivated.
+        assert (
+            _req(
+                app,
+                "PATCH",
+                f"/api/v1/admin/users/{p1_id}/status",
                 json={"status": "disabled"},
                 headers=admin_h,
             ).status_code
             == 200
         )
-        assert _req(app, "GET", "/api/v1/contractor/listings", headers=c2_h).status_code == 403
+        assert _req(app, "GET", "/api/v1/provider/listings", headers=p1_h).status_code == 403
+        assert _req(app, "GET", f"/api/v1/listings/{pg_id}").status_code == 404
     finally:
         engine.dispose()
 

@@ -5,12 +5,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Response, status
 
 from backend.app.api.deps import get_app_settings
-from backend.app.api.v1.admin_bookings import router as admin_bookings_router
 from backend.app.api.v1.admin_listings import router as admin_listings_router
 from backend.app.api.v1.admin_users import router as admin_users_router
 from backend.app.api.v1.auth import router as auth_router
-from backend.app.api.v1.bookings import router as bookings_router
-from backend.app.api.v1.contractor import router as contractor_router
 from backend.app.api.v1.inquiries import router as inquiries_router
 from backend.app.api.v1.listings import router as listings_router
 from backend.app.api.v1.media import router as media_router
@@ -25,12 +22,9 @@ api_router.include_router(auth_router)
 api_router.include_router(listings_router)
 api_router.include_router(admin_users_router)
 api_router.include_router(admin_listings_router)
-api_router.include_router(admin_bookings_router)
-api_router.include_router(contractor_router)
 api_router.include_router(provider_router)
 api_router.include_router(media_router)
 api_router.include_router(shortlist_router)
-api_router.include_router(bookings_router)
 api_router.include_router(inquiries_router)
 api_router.include_router(users_router)
 
