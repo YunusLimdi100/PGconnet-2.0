@@ -21,11 +21,25 @@ import {
   buildListingSearchParams,
   countActiveFilters,
   filterSortPaginateListings,
+  getClampedPage,
   parseListingQueryParams,
+  resolveBrowsePaginationState,
   toV1ListingsQuery,
+  type BrowseLoadStatus,
   type ListingQueryState,
   type PaginatedListingsResult,
 } from "../utils/listingQuery";
+
+const EMPTY_PAGINATED_RESULT: PaginatedListingsResult = {
+  items: [],
+  total: 0,
+  page: 1,
+  totalPages: 1,
+  pageSize: PAGE_SIZE,
+  startIndex: 0,
+  endIndex: 0,
+  hasRentRangeError: false,
+};
 
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -46,20 +60,24 @@ export function BrowsePage() {
     () => parseListingQueryParams(searchParams),
     [searchParams]
   );
+  const queryKey = useMemo(
+    () => buildListingSearchParams(queryState).toString(),
+    [queryState]
+  );
 
-  // Server-backed pagination/filter state used in `api` mode (/api/v1/listings).
-  const [apiResult, setApiResult] = useState<PaginatedListingsResult>({
-    items: [],
-    total: 0,
-    page: 1,
-    totalPages: 1,
-    pageSize: PAGE_SIZE,
-    startIndex: 0,
-    endIndex: 0,
-    hasRentRangeError: false,
+  // Server-backed pagination/filter state tagged with the exact URL `queryKey`
+  // that produced it so stale page-1 state can never bounce page=2 back to 1.
+  const [apiState, setApiState] = useState<{
+    key: string | null;
+    status: BrowseLoadStatus;
+    error: string | null;
+    result: PaginatedListingsResult;
+  }>({
+    key: null,
+    status: "loading",
+    error: null,
+    result: EMPTY_PAGINATED_RESULT,
   });
-  const [apiStatus, setApiStatus] = useState<"loading" | "success" | "error">("loading");
-  const [apiError, setApiError] = useState<string | null>(null);
   const [apiReloadTick, setApiReloadTick] = useState(0);
 
   const hasRentRangeError =
@@ -70,24 +88,26 @@ export function BrowsePage() {
   useEffect(() => {
     if (dataSource !== "api") return;
     if (hasRentRangeError) {
-      setApiResult({
-        items: [],
-        total: 0,
-        page: 1,
-        totalPages: 1,
-        pageSize: PAGE_SIZE,
-        startIndex: 0,
-        endIndex: 0,
-        hasRentRangeError: true,
+      setApiState({
+        key: queryKey,
+        status: "success",
+        error: null,
+        result: { ...EMPTY_PAGINATED_RESULT, hasRentRangeError: true },
       });
-      setApiError(null);
-      setApiStatus("success");
       return;
     }
 
     const controller = new AbortController();
-    setApiStatus("loading");
-    setApiError(null);
+    setApiState((prev) =>
+      prev.key === queryKey && prev.status === "loading"
+        ? prev
+        : {
+            key: queryKey,
+            status: "loading",
+            error: null,
+            result: prev.result,
+          }
+    );
 
     getListings(toV1ListingsQuery(queryState, PAGE_SIZE), {
       signal: controller.signal,
@@ -95,44 +115,100 @@ export function BrowsePage() {
       .then((resp) => {
         if (controller.signal.aborted) return;
         const total = resp.total;
-        const totalPages = Math.max(1, resp.totalPages || Math.ceil(total / PAGE_SIZE));
+        const totalPages = Math.max(
+          1,
+          resp.totalPages || Math.ceil(total / PAGE_SIZE)
+        );
         const startIndex = total === 0 ? 0 : (resp.page - 1) * PAGE_SIZE + 1;
-        const endIndex = total === 0 ? 0 : Math.min(startIndex + resp.listings.length - 1, total);
-        setApiResult({
-          items: resp.listings,
-          total,
-          page: resp.page,
-          totalPages,
-          pageSize: PAGE_SIZE,
-          startIndex,
-          endIndex,
-          hasRentRangeError: false,
+        const endIndex =
+          total === 0
+            ? 0
+            : Math.min(startIndex + resp.listings.length - 1, total);
+        setApiState({
+          key: queryKey,
+          status: "success",
+          error: null,
+          result: {
+            items: resp.listings,
+            total,
+            page: resp.page,
+            totalPages,
+            pageSize: PAGE_SIZE,
+            startIndex,
+            endIndex,
+            hasRentRangeError: false,
+          },
         });
-        setApiStatus("success");
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         if (err && typeof err === "object" && "kind" in err && err.kind === "aborted") {
           return;
         }
-        setApiError(getReadableErrorMessage(err));
-        setApiStatus("error");
+        setApiState({
+          key: queryKey,
+          status: "error",
+          error: getReadableErrorMessage(err),
+          result: EMPTY_PAGINATED_RESULT,
+        });
       });
 
     return () => {
       controller.abort();
     };
-  }, [dataSource, queryState, hasRentRangeError, apiReloadTick]);
+  }, [dataSource, queryKey, queryState, hasRentRangeError, apiReloadTick]);
 
-  const status = dataSource === "api" ? apiStatus : fixtureStatus;
-  const errorMessage = dataSource === "api" ? apiError : fixtureErrorMessage;
+  const result = useMemo(
+    () =>
+      dataSource === "api"
+        ? apiState.result
+        : filterSortPaginateListings(listings, queryState, PAGE_SIZE),
+    [dataSource, apiState.result, listings, queryState]
+  );
+
+  const paginationState = useMemo(
+    () =>
+      resolveBrowsePaginationState({
+        dataSource,
+        queryKey,
+        apiStateKey: apiState.key,
+        apiStatus: apiState.status,
+        fixtureStatus,
+        requestedPage: queryState.page,
+        total: result.total,
+        pageSize: PAGE_SIZE,
+      }),
+    [
+      dataSource,
+      queryKey,
+      apiState.key,
+      apiState.status,
+      fixtureStatus,
+      queryState.page,
+      result.total,
+    ]
+  );
+
+  const status = paginationState.status;
+  const errorMessage =
+    dataSource === "api"
+      ? paginationState.isStale
+        ? null
+        : apiState.error
+      : fixtureErrorMessage;
   const retry = useCallback(() => {
     if (dataSource === "api") {
+      setApiState((prev) => ({
+        key: queryKey,
+        status: "loading",
+        error: null,
+        result: prev.result,
+      }));
       setApiReloadTick((t) => t + 1);
     } else {
       retryFixtures();
     }
-  }, [dataSource, retryFixtures]);
+  }, [dataSource, queryKey, retryFixtures]);
 
   const isCatalogTruncated =
     dataSource === "fixtures" &&
@@ -204,18 +280,12 @@ export function BrowsePage() {
 
   const handlePageChange = useCallback(
     (nextPage: number) => {
-      applyState({ ...queryState, page: nextPage });
+      const clamped = getClampedPage(nextPage, result.total, PAGE_SIZE);
+      if (clamped === queryState.page) return;
+      applyState({ ...queryState, page: clamped });
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    [queryState, applyState]
-  );
-
-  const result = useMemo(
-    () =>
-      dataSource === "api"
-        ? apiResult
-        : filterSortPaginateListings(listings, queryState, PAGE_SIZE),
-    [dataSource, apiResult, listings, queryState]
+    [queryState, result.total, applyState]
   );
 
   const activeFilterCount = useMemo(
@@ -233,13 +303,21 @@ export function BrowsePage() {
     return count;
   }, [queryState]);
 
-  // Only normalize out-of-range page URLs AFTER data finishes loading so
-  // refreshing /browse?page=2 never resets back to page 1 during load.
+  // Only normalize out-of-range page URLs AFTER the active query finishes
+  // loading so clicking Next (page 2) never snaps back to stale page 1 state.
   useEffect(() => {
-    if (status === "success" && queryState.page !== result.page) {
-      applyState({ ...queryState, page: result.page }, { replace: true });
+    if (paginationState.shouldNormalizePage) {
+      applyState(
+        { ...queryState, page: paginationState.clampedPage },
+        { replace: true }
+      );
     }
-  }, [status, queryState, result.page, applyState]);
+  }, [
+    paginationState.shouldNormalizePage,
+    paginationState.clampedPage,
+    queryState,
+    applyState,
+  ]);
 
   // Subtle GSAP aperture reveal on index plates when page/sort/results change.
   useGsapMatchMedia(

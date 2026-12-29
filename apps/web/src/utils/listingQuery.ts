@@ -38,6 +38,61 @@ export interface PaginatedListingsResult {
 
 export const PAGE_SIZE = 6;
 
+export type BrowseLoadStatus = "loading" | "success" | "error";
+
+/**
+ * Clamp a requested 1-based page number into `[1, totalPages]`.
+ * Returns `1` when there are zero results or invalid input.
+ */
+export function getClampedPage(
+  requestedPage: number,
+  total: number,
+  pageSize: number = PAGE_SIZE
+): number {
+  const safeSize = Math.max(1, pageSize);
+  const totalPages = Math.max(1, Math.ceil(Math.max(0, total) / safeSize));
+  if (!Number.isFinite(requestedPage) || requestedPage < 1) return 1;
+  return Math.min(Math.trunc(requestedPage), totalPages);
+}
+
+/**
+ * Determine whether the currently stored API result belongs to the active URL
+ * query key. Prevents the page-normalization effect from snapping a newly
+ * clicked `page=2` back to stale `page=1` before the fetch effect re-renders.
+ */
+export function resolveBrowsePaginationState(args: {
+  dataSource: "api" | "fixtures";
+  queryKey: string;
+  apiStateKey: string | null;
+  apiStatus: BrowseLoadStatus;
+  fixtureStatus: BrowseLoadStatus;
+  requestedPage: number;
+  total: number;
+  pageSize?: number;
+}): {
+  status: BrowseLoadStatus;
+  isStale: boolean;
+  shouldNormalizePage: boolean;
+  clampedPage: number;
+} {
+  const pageSize = args.pageSize ?? PAGE_SIZE;
+  const isStale =
+    args.dataSource === "api" && args.apiStateKey !== args.queryKey;
+  const status: BrowseLoadStatus =
+    args.dataSource === "api"
+      ? isStale
+        ? "loading"
+        : args.apiStatus
+      : args.fixtureStatus;
+  const clampedPage = getClampedPage(args.requestedPage, args.total, pageSize);
+  const shouldNormalizePage =
+    status === "success" &&
+    !isStale &&
+    args.requestedPage !== clampedPage;
+
+  return { status, isStale, shouldNormalizePage, clampedPage };
+}
+
 export const SORT_OPTIONS: readonly { value: SortOption; label: string }[] = [
   { value: "rating", label: "Top rated" },
   { value: "price-asc", label: "Price: Low to High" },
@@ -271,8 +326,7 @@ export function filterSortPaginateListings(
 
   const total = sorted.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const safePage =
-    state.page >= 1 && state.page <= totalPages ? state.page : 1;
+  const safePage = getClampedPage(state.page, total, pageSize);
 
   const offset = (safePage - 1) * pageSize;
   const items = sorted.slice(offset, offset + pageSize);
