@@ -78,6 +78,10 @@ export const CITIES = [
   "Hyderabad",
   "New Delhi",
   "Chennai",
+  "Vadodara",
+  "Ahmedabad",
+  "Anand",
+  "Surat",
 ] as const;
 
 export const ROOM_TYPES: readonly RoomType[] = ["single", "double", "triple"];
