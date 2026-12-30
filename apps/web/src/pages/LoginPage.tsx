@@ -98,8 +98,8 @@ export function LoginPage() {
           <p className="mt-5 max-w-[440px] text-[15px] leading-[1.65] text-ink-secondary">
             Both Students and Property Providers sign in here using the same
             secure login. Students manage shortlisted rooms and inquiries;
-            Property Providers will access listing and inquiry tools once the
-            provider workspace opens.
+            Property Providers publish listings and respond directly to student
+            inquiries from the Provider Workspace.
           </p>
           <div className="mt-8 border-t border-line pt-6 text-[13px] leading-[1.6] text-ink-muted">
             <p className="inline-flex items-center gap-2 font-medium text-ink-secondary">

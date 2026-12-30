@@ -97,6 +97,8 @@ export function DetailGallery({
               <ListingImage
                 src={active.src}
                 alt={active.alt}
+                loading="eager"
+                decoding="async"
                 className="aspect-[4/3] w-full object-cover object-center lg:aspect-[16/10]"
                 fallbackClassName="flex aspect-[4/3] w-full items-center justify-center text-[14px] text-ink-muted lg:aspect-[16/10]"
               />
@@ -148,6 +150,8 @@ export function DetailGallery({
                 <ListingImage
                   src={img.src}
                   alt={img.alt}
+                  loading="lazy"
+                  decoding="async"
                   className="aspect-[4/3] w-full object-cover"
                   fallbackClassName="flex aspect-[4/3] w-full items-center justify-center bg-raised text-[11px] text-ink-muted"
                   fallbackText="No photo"
@@ -225,6 +229,8 @@ export function DetailGallery({
                     <ListingImage
                       src={active.src}
                       alt={active.alt}
+                      loading="eager"
+                      decoding="async"
                       className="max-h-full max-w-full object-contain"
                       fallbackClassName="flex aspect-[4/3] w-full max-w-[640px] items-center justify-center border border-white/15 bg-white/5 text-[14px] text-white/70"
                     />

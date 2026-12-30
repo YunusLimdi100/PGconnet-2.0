@@ -228,7 +228,7 @@ function AppShell() {
                   path="/provider/listings/new"
                   element={
                     <ProtectedRoute allowedRoles={["contractor"]}>
-                      <ProviderListingFormPage />
+                      <ProviderListingFormPage key="provider-listing-new" />
                     </ProtectedRoute>
                   }
                 />
@@ -236,7 +236,7 @@ function AppShell() {
                   path="/provider/listings/:listingId/edit"
                   element={
                     <ProtectedRoute allowedRoles={["contractor"]}>
-                      <ProviderListingFormPage />
+                      <ProviderListingFormPage key="provider-listing-edit" />
                     </ProtectedRoute>
                   }
                 />

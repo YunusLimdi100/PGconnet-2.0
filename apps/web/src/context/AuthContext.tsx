@@ -19,11 +19,15 @@ import {
   type RegisterPayload,
   type UserPublic,
 } from "../api/authApi";
-import { clearAuthTokens, getAccessToken } from "../api/tokenStore";
+import {
+  clearAuthTokens,
+  getAccessToken,
+} from "../api/tokenStore";
 import {
   configureV1AuthHooks,
   coordinateTokenRefresh,
 } from "../api/v1Client";
+import { isConfirmedAuthFailure } from "../utils/providerState";
 
 export interface AuthContextValue {
   user: UserPublic | null;
@@ -35,6 +39,11 @@ export interface AuthContextValue {
   logout: () => Promise<void>;
   refreshSession: () => Promise<UserPublic | null>;
   getCurrentUser: () => Promise<UserPublic | null>;
+  /**
+   * Apply an authoritative UserPublic object returned by a successful mutation
+   * (such as PATCH /api/v1/users/me) without triggering a redundant GET.
+   */
+  setAuthenticatedUser: (profile: UserPublic) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -85,6 +94,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [executeRefresh, clearAuthState]);
 
+  const setAuthenticatedUser = useCallback(
+    (profile: UserPublic): void => {
+      if (profile.status !== "active") {
+        clearAuthState();
+        return;
+      }
+      if (mountedRef.current) {
+        setUser(profile);
+      }
+    },
+    [clearAuthState]
+  );
+
   const getCurrentUser = useCallback(async (): Promise<UserPublic | null> => {
     try {
       const profile = await fetchCurrentUser();
@@ -96,8 +118,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(profile);
       }
       return profile;
-    } catch {
-      clearAuthState();
+    } catch (err) {
+      if (isConfirmedAuthFailure(err)) {
+        clearAuthState();
+      }
       return null;
     }
   }, [clearAuthState]);
@@ -194,16 +218,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshSession,
       getCurrentUser,
+      setAuthenticatedUser,
     }),
     [
       user,
       isLoading,
       login,
       register,
-      registerProvider,
-      logout,
       refreshSession,
       getCurrentUser,
+      setAuthenticatedUser,
+      registerProvider,
+      logout,
     ]
   );
 

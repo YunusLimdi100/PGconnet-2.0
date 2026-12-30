@@ -6,6 +6,8 @@ interface ListingImageProps {
   className: string;
   fallbackClassName: string;
   fallbackText?: string;
+  width?: number;
+  height?: number;
   loading?: "lazy" | "eager";
   decoding?: "async" | "sync" | "auto";
   fetchPriority?: "high" | "low" | "auto";
@@ -22,6 +24,8 @@ export function ListingImage({
   className,
   fallbackClassName,
   fallbackText = "No photo available",
+  width,
+  height,
   loading,
   decoding,
   fetchPriority,
@@ -41,6 +45,8 @@ export function ListingImage({
     <img
       src={cleanSrc}
       alt={alt}
+      width={width}
+      height={height}
       loading={loading}
       decoding={decoding}
       fetchPriority={fetchPriority}

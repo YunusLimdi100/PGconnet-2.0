@@ -1,5 +1,6 @@
 import type {
   InquiryDetail,
+  InquiryListingSummary,
   InquiryListResponse,
   InquiryStatus,
 } from "./inquiriesApi";
@@ -98,6 +99,36 @@ export interface ProviderMessageResponse {
   detail: string;
 }
 
+export interface ProviderListingCounts {
+  active: number;
+  draft: number;
+  inactive: number;
+  total: number;
+}
+
+export interface ProviderInquiryCounts {
+  new: number;
+  contacted: number;
+  closed: number;
+  withdrawn: number;
+  total: number;
+}
+
+export interface ProviderRecentInquiry {
+  id: string;
+  listing_id: string;
+  status: InquiryStatus;
+  contact_name: string;
+  created_at: string;
+  listing: InquiryListingSummary;
+}
+
+export interface ProviderSummaryResponse {
+  listings: ProviderListingCounts;
+  inquiries: ProviderInquiryCounts;
+  recent_inquiries: ProviderRecentInquiry[];
+}
+
 export interface ProviderRequestOptions {
   baseUrl?: string;
   signal?: AbortSignal;
@@ -110,7 +141,77 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/webp",
 ] as const;
 
-const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
+export const MIN_IMAGE_WIDTH = 600;
+export const MIN_IMAGE_HEIGHT = 400;
+export const RECOMMENDED_IMAGE_WIDTH = 800;
+export const RECOMMENDED_IMAGE_HEIGHT = 533;
+
+const MIME_TO_EXTENSIONS: Record<string, readonly string[]> = {
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/png": ["png"],
+  "image/webp": ["webp"],
+};
+
+const ALLOWED_IMAGE_EXTENSIONS = new Set<string>(["jpg", "jpeg", "png", "webp"]);
+
+function extractFileExtension(filename: string): string | null {
+  const cleaned = filename.trim().toLowerCase();
+  const dotIdx = cleaned.lastIndexOf(".");
+  if (dotIdx <= 0 || dotIdx === cleaned.length - 1) return null;
+  return cleaned.slice(dotIdx + 1);
+}
+
+/** Mirrors backend `Numeric(10, 2)` and `Numeric(5, 2)` constraints. */
+export const MAX_LISTING_PRICE = 99_999_999.99;
+export const MAX_DISCOUNT_PERCENT = 100;
+export const MAX_DECIMAL_PLACES = 2;
+export const MAX_CITY_LENGTH = 80;
+export const MAX_LISTING_AMENITIES_COUNT = 20;
+
+const DECIMAL_INPUT_RE = /^\d+(?:\.\d+)?$/;
+
+/**
+ * Validate a non-negative decimal string using exact integer scaling (cents)
+ * to avoid IEEE-754 floating-point precision bugs.
+ */
+export function validateDecimalInput(
+  raw: string,
+  options: {
+    maxWhole: number;
+    maxCents: number;
+    maxLabel: string;
+    fieldLabel: string;
+  }
+): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith("-")) {
+    return `${options.fieldLabel} must be 0 or greater.`;
+  }
+  if (!DECIMAL_INPUT_RE.test(trimmed)) {
+    return `${options.fieldLabel} must be a valid non-negative number.`;
+  }
+
+  const [wholePart, fracPart = ""] = trimmed.split(".");
+  if (fracPart.length > MAX_DECIMAL_PLACES) {
+    return `${options.fieldLabel} can have at most ${MAX_DECIMAL_PLACES} decimal places.`;
+  }
+
+  const normalizedWhole = wholePart.replace(/^0+(?=\d)/, "");
+  const paddedFrac = fracPart.padEnd(MAX_DECIMAL_PLACES, "0");
+  const scaled = BigInt(`${normalizedWhole}${paddedFrac}`);
+  const maxScaled =
+    BigInt(options.maxWhole) * 100n + BigInt(options.maxCents);
+
+  if (scaled < 0n) {
+    return `${options.fieldLabel} must be 0 or greater.`;
+  }
+  if (scaled > maxScaled) {
+    return `${options.fieldLabel} must not exceed ${options.maxLabel}.`;
+  }
+  return null;
+}
 
 /**
  * Mirrors backend state machine:
@@ -143,10 +244,13 @@ export interface ProviderListingFormValidationInput {
   title: string;
   city: string;
   allowedCities: readonly string[];
+  /** Existing city loaded during edit so non-standard backend cities remain valid. */
+  preservedCity?: string | null;
   description: string;
   price: string;
   discountPercent: string;
   roomType: V1RoomType;
+  amenities?: readonly string[];
   minimumStayMonths: string;
   occupancyLimit: string;
   imageUrl: string;
@@ -165,9 +269,13 @@ export function validateProviderListingForm(
   }
 
   const city = input.city.trim();
+  const matchesPreservedCity =
+    Boolean(input.preservedCity) && city === input.preservedCity!.trim();
   if (!city) {
     errors.city = "Please select a city.";
-  } else if (!input.allowedCities.includes(city)) {
+  } else if (city.length > MAX_CITY_LENGTH) {
+    errors.city = `City must not exceed ${MAX_CITY_LENGTH} characters.`;
+  } else if (!input.allowedCities.includes(city) && !matchesPreservedCity) {
     errors.city = "Please choose one of the supported cities.";
   }
 
@@ -175,18 +283,32 @@ export function validateProviderListingForm(
     errors.description = "Description must not exceed 2,000 characters.";
   }
 
-  if (input.price.trim()) {
-    const num = Number(input.price);
-    if (!Number.isFinite(num) || num < 0) {
-      errors.price = "Price must be 0 or greater.";
-    }
+  const priceErr = validateDecimalInput(input.price, {
+    maxWhole: 99_999_999,
+    maxCents: 99,
+    maxLabel: "99,999,999.99",
+    fieldLabel: "Price",
+  });
+  if (priceErr) {
+    errors.price = priceErr;
   }
 
-  if (input.discountPercent.trim()) {
-    const num = Number(input.discountPercent);
-    if (!Number.isFinite(num) || num < 0 || num > 100) {
-      errors.discount_percent = "Discount must be between 0 and 100.";
-    }
+  const discountErr = validateDecimalInput(input.discountPercent, {
+    maxWhole: 100,
+    maxCents: 0,
+    maxLabel: "100",
+    fieldLabel: "Discount",
+  });
+  if (discountErr) {
+    errors.discount_percent = discountErr;
+  }
+
+  if (
+    input.amenities &&
+    new Set(input.amenities.map((a) => a.trim().toLowerCase()).filter(Boolean))
+      .size > MAX_LISTING_AMENITIES_COUNT
+  ) {
+    errors.amenities = `At most ${MAX_LISTING_AMENITIES_COUNT} amenities are allowed.`;
   }
 
   if (input.minimumStayMonths.trim()) {
@@ -233,14 +355,141 @@ export function validateImageUploadFile(file: {
   if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
     return "Image must be 5 MiB or smaller.";
   }
-  const typeOk = (ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(
-    file.type.toLowerCase()
-  );
-  const extOk = ALLOWED_IMAGE_EXT_RE.test(file.name);
-  if (!typeOk && !extOk) {
+
+  const normalizedType = file.type.trim().toLowerCase();
+  const ext = extractFileExtension(file.name);
+  const hasType = normalizedType.length > 0;
+  const typeAllowed = hasType && normalizedType in MIME_TO_EXTENSIONS;
+  const extAllowed = ext !== null && ALLOWED_IMAGE_EXTENSIONS.has(ext);
+
+  if (!hasType && !ext) {
     return "Only JPEG, PNG, and WebP images are supported.";
   }
+  if (hasType && !typeAllowed) {
+    return "Only JPEG, PNG, and WebP images are supported.";
+  }
+  if (ext !== null && !extAllowed) {
+    return "File extension must be .jpg, .jpeg, .png, or .webp.";
+  }
+  if (typeAllowed && ext !== null && !MIME_TO_EXTENSIONS[normalizedType].includes(ext)) {
+    return `File type (${normalizedType}) does not match file extension (.${ext}).`;
+  }
   return null;
+}
+
+export interface ImageDimensionCheckResult {
+  status: "ok" | "warn" | "reject";
+  message: string | null;
+}
+
+export function evaluateImageDimensions(dims: {
+  width: number;
+  height: number;
+}): ImageDimensionCheckResult {
+  const { width, height } = dims;
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return {
+      status: "reject",
+      message: "Could not read valid image dimensions.",
+    };
+  }
+  if (width < MIN_IMAGE_WIDTH || height < MIN_IMAGE_HEIGHT) {
+    return {
+      status: "reject",
+      message: `Image resolution is too low (${width}×${height} px). Minimum required is ${MIN_IMAGE_WIDTH}×${MIN_IMAGE_HEIGHT} px.`,
+    };
+  }
+  if (width < RECOMMENDED_IMAGE_WIDTH || height < RECOMMENDED_IMAGE_HEIGHT) {
+    return {
+      status: "warn",
+      message: `Low resolution (${width}×${height} px). At least ${RECOMMENDED_IMAGE_WIDTH}×${RECOMMENDED_IMAGE_HEIGHT} px is recommended for sharp display.`,
+    };
+  }
+  return { status: "ok", message: null };
+}
+
+export type ImageDimensionInspector = (
+  file: File
+) => Promise<{ width: number; height: number } | null>;
+
+/**
+ * Inspect image dimensions client-side for UX feedback.
+ * Always revokes the temporary object URL on both success and failure.
+ */
+export const inspectImageFileDimensions: ImageDimensionInspector = (file) => {
+  if (
+    typeof URL === "undefined" ||
+    typeof URL.createObjectURL !== "function" ||
+    typeof Image === "undefined"
+  ) {
+    return Promise.resolve(null);
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    const finalize = (dims: { width: number; height: number } | null) => {
+      URL.revokeObjectURL(objectUrl);
+      img.onload = null;
+      img.onerror = null;
+      resolve(dims);
+    };
+
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        finalize({ width: img.naturalWidth, height: img.naturalHeight });
+      } else {
+        finalize(null);
+      }
+    };
+    img.onerror = () => finalize(null);
+    img.src = objectUrl;
+  });
+};
+
+export async function validateImageFilesWithDimensions(
+  files: readonly File[],
+  inspectFn: ImageDimensionInspector = inspectImageFileDimensions
+): Promise<{
+  validIndices: number[];
+  errors: string[];
+  warnings: string[];
+}> {
+  const validIndices: number[] = [];
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index];
+    const typeOrSizeError = validateImageUploadFile(file);
+    if (typeOrSizeError) {
+      errors.push(`${file.name}: ${typeOrSizeError}`);
+      continue;
+    }
+
+    const dims = await inspectFn(file);
+    if (dims === null) {
+      errors.push(`${file.name}: Could not read image dimensions. File may be corrupted or unsupported.`);
+      continue;
+    }
+
+    const verdict = evaluateImageDimensions(dims);
+    if (verdict.status === "reject") {
+      errors.push(`${file.name}: ${verdict.message}`);
+      continue;
+    }
+    if (verdict.status === "warn" && verdict.message) {
+      warnings.push(`${file.name}: ${verdict.message}`);
+    }
+    validIndices.push(index);
+  }
+
+  return { validIndices, errors, warnings };
 }
 
 export function validateMultipleImageFiles(
@@ -408,6 +657,21 @@ function pickPermittedListingFields(
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Provider Dashboard Summary
+// ---------------------------------------------------------------------------
+
+export async function getProviderSummary(
+  options: ProviderRequestOptions = {}
+): Promise<ProviderSummaryResponse> {
+  return v1Request<ProviderSummaryResponse>("/provider/summary", {
+    method: "GET",
+    auth: true,
+    baseUrl: options.baseUrl,
+    signal: options.signal,
+  });
 }
 
 // ---------------------------------------------------------------------------

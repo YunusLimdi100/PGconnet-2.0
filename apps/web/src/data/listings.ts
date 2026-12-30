@@ -112,6 +112,68 @@ export const AMENITY_LABELS: Record<AmenityKey, string> = {
   gym: "Gym",
 };
 
+/** Mirrors backend `_MAX_AMENITIES = 20` in `backend/app/schemas/listing.py`. */
+export const MAX_LISTING_AMENITIES = 20;
+
+const AMENITY_KEY_SET = new Set<string>(AMENITY_KEYS);
+
+/**
+ * Partition listing amenities into the 6 standard frontend checkbox keys and
+ * any additional valid backend amenity slugs so editing never drops them.
+ */
+export function splitAmenities(rawAmenities: readonly string[]): {
+  standard: AmenityKey[];
+  additional: string[];
+} {
+  const seen = new Set<string>();
+  const standard: AmenityKey[] = [];
+  const additional: string[] = [];
+
+  for (const raw of rawAmenities) {
+    const cleaned = raw.trim().toLowerCase();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    if (AMENITY_KEY_SET.has(cleaned)) {
+      standard.push(cleaned as AmenityKey);
+    } else {
+      additional.push(cleaned);
+    }
+  }
+
+  return { standard, additional };
+}
+
+/**
+ * Merge standard checkbox selections with preserved additional amenity slugs,
+ * normalized, deduplicated, and sorted.
+ */
+export function mergeAmenities(
+  standard: readonly AmenityKey[],
+  additional: readonly string[]
+): string[] {
+  const seen = new Set<string>();
+  for (const entry of [...standard, ...additional]) {
+    const cleaned = entry.trim().toLowerCase();
+    if (cleaned) seen.add(cleaned);
+  }
+  return Array.from(seen).sort();
+}
+
+/**
+ * Format an arbitrary backend amenity slug (e.g. `power_backup`) for display.
+ */
+export function formatAmenitySlugLabel(slug: string): string {
+  const cleaned = slug.trim().toLowerCase();
+  if (AMENITY_KEY_SET.has(cleaned)) {
+    return AMENITY_LABELS[cleaned as AmenityKey];
+  }
+  return cleaned
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 // Normalize ONLY the legacy backend spellings agreed in Phase 2/4 discovery.
 const LEGACY_CITY_MAP: Record<string, string> = {
   bangalore: "Bengaluru",

@@ -75,6 +75,14 @@ export function Footer({ onSelectQuickCity }: FooterProps) {
                   Search rooms
                 </a>
               </li>
+              <li>
+                <Link
+                  to="/register?type=provider"
+                  className="transition-colors hover:text-card"
+                >
+                  List your PG
+                </Link>
+              </li>
             </ul>
           </div>
 

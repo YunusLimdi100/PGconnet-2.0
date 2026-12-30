@@ -14,14 +14,14 @@ import {
   fetchProviderListingImages,
   updateProviderListingImage,
   uploadProviderListingImagesSequentially,
-  validateMultipleImageFiles,
+  validateImageFilesWithDimensions,
   type PendingPhotoItem,
   type ProviderListingImage,
 } from "../../api/providerApi";
 import { getReadableErrorMessage } from "../../context/ListingsContext";
 
 const R2_UNCONFIGURED_MESSAGE =
-  "Media storage is not configured in this environment. Image uploads and deletion are currently unavailable.";
+  "Uploaded image storage is temporarily unavailable in this environment. You can continue editing your listing or provide an external image URL above.";
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -54,6 +54,7 @@ export function ProviderListingImagesPanel({
   const [images, setImages] = useState<ProviderListingImage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dimensionWarnings, setDimensionWarnings] = useState<string[]>([]);
   const [success, setSuccess] = useState<string | null>(null);
   const [storageUnavailable, setStorageUnavailable] = useState(
     Boolean(initialCarryover?.storageUnavailable)
@@ -131,7 +132,7 @@ export function ProviderListingImagesPanel({
 
   const runQueueUpload = useCallback(
     async (itemsToUpload: PreviewCardItem[]) => {
-      if (uploading || itemsToUpload.length === 0) return;
+      if (uploading || storageUnavailable || itemsToUpload.length === 0) return;
       setError(null);
       setSuccess(null);
       setUploading(true);
@@ -205,14 +206,19 @@ export function ProviderListingImagesPanel({
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(event.target.files ?? []);
     if (fileInputRef.current) fileInputRef.current.value = "";
-    if (selectedFiles.length === 0 || uploading) return;
+    if (selectedFiles.length === 0 || uploading || storageUnavailable) return;
 
     setError(null);
+    setDimensionWarnings([]);
     setSuccess(null);
 
-    const { validIndices, errors } = validateMultipleImageFiles(selectedFiles);
+    const { validIndices, errors, warnings } =
+      await validateImageFilesWithDimensions(selectedFiles);
     if (errors.length > 0) {
       setError(errors.join(" "));
+    }
+    if (warnings.length > 0) {
+      setDimensionWarnings(warnings);
     }
 
     if (validIndices.length === 0) return;
@@ -337,20 +343,27 @@ export function ProviderListingImagesPanel({
             type="file"
             multiple
             accept="image/jpeg,image/png,image/webp"
-            disabled={uploading}
+            disabled={uploading || storageUnavailable}
             onChange={handleFileChange}
-            className="sr-only"
+            className="sr-only peer"
           />
           <label
             htmlFor="provider-image-upload-input"
-            className={`inline-flex h-10 items-center justify-center gap-2 rounded-[8px] px-4 text-[13px] font-medium transition-colors ${
-              uploading
+            aria-disabled={uploading || storageUnavailable || undefined}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[8px] px-4 text-[13px] font-medium transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 sm:min-h-[40px] ${
+              uploading || storageUnavailable
                 ? "cursor-not-allowed border border-line bg-raised text-ink-muted"
                 : "cursor-pointer bg-accent text-card hover:bg-accent-hover"
             }`}
           >
             <Upload size={15} aria-hidden="true" />
-            <span>{uploading ? "Uploading..." : "Add photos"}</span>
+            <span>
+              {uploading
+                ? "Uploading..."
+                : storageUnavailable
+                  ? "Uploads unavailable"
+                  : "Add photos"}
+            </span>
           </label>
         </div>
       </div>
@@ -401,6 +414,21 @@ export function ProviderListingImagesPanel({
         </div>
       )}
 
+      {dimensionWarnings.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 rounded-[8px] border border-warning/40 bg-warning/10 px-4 py-3 text-[12px] text-ink"
+        >
+          <p className="font-medium">Image resolution warning:</p>
+          <ul className="mt-1 list-disc pl-5 text-ink-secondary">
+            {dimensionWarnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Pending / failed local upload queue (with retry & continue-without-photos) */}
       {queue.length > 0 && (
         <div className="mt-6 rounded-[10px] border border-line-strong bg-raised/60 p-4">
@@ -411,23 +439,22 @@ export function ProviderListingImagesPanel({
                 : `${failedQueueCount} photo(s) pending retry`}
             </p>
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => {
-                  setStorageUnavailable(false);
-                  void runQueueUpload(queue);
-                }}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] bg-ink px-3 text-[12px] font-medium text-card hover:bg-accent disabled:opacity-50"
-              >
-                <RotateCw size={12} aria-hidden="true" />
-                <span>Retry failed uploads</span>
-              </button>
+              {!storageUnavailable && (
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => void runQueueUpload(queue)}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[6px] bg-ink px-3.5 text-[12px] font-medium text-card hover:bg-accent disabled:opacity-50 sm:min-h-[32px] sm:px-3"
+                >
+                  <RotateCw size={12} aria-hidden="true" />
+                  <span>Retry failed uploads</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={uploading}
                 onClick={handleClearQueue}
-                className="inline-flex h-8 cursor-pointer items-center rounded-[6px] border border-line-strong bg-card px-3 text-[12px] text-ink hover:bg-raised disabled:opacity-50"
+                className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[6px] border border-line-strong bg-card px-3.5 text-[12px] text-ink hover:bg-raised disabled:opacity-50 sm:min-h-[32px] sm:px-3"
               >
                 Continue without photos
               </button>
@@ -466,9 +493,9 @@ export function ProviderListingImagesPanel({
                     disabled={uploading}
                     aria-label={`Remove ${item.file.name}`}
                     onClick={() => handleRemoveQueued(item.id)}
-                    className="absolute top-2 right-2 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-ink/80 text-card hover:bg-ink disabled:opacity-40"
+                    className="absolute top-2 right-2 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-ink/80 text-card hover:bg-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 disabled:opacity-40 sm:h-7 sm:w-7"
                   >
-                    <X size={13} aria-hidden="true" />
+                    <X size={14} aria-hidden="true" />
                   </button>
                 </div>
                 <div className="p-2.5 text-[12px]">
@@ -562,13 +589,13 @@ export function ProviderListingImagesPanel({
                               [img.id]: e.target.value,
                             }))
                           }
-                          className="h-8 w-20 rounded-[6px] border border-line bg-card px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
+                          className="min-h-[44px] w-20 rounded-[6px] border border-line bg-card px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none sm:min-h-[32px]"
                         />
                         <button
                           type="button"
                           disabled={busyImageId === img.id}
                           onClick={() => handleUpdateOrder(img.id)}
-                          className="inline-flex h-8 cursor-pointer items-center rounded-[6px] border border-line bg-card px-2.5 text-[12px] text-ink hover:bg-raised disabled:opacity-50"
+                          className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[6px] border border-line bg-card px-3.5 text-[12px] text-ink hover:bg-raised disabled:opacity-50 sm:min-h-[32px] sm:px-2.5"
                         >
                           Save
                         </button>
@@ -580,7 +607,7 @@ export function ProviderListingImagesPanel({
                             type="button"
                             disabled={busyImageId === img.id}
                             onClick={() => handlePromotePrimary(img.id)}
-                            className="cursor-pointer font-medium text-accent hover:underline disabled:opacity-50"
+                            className="inline-flex min-h-[44px] cursor-pointer items-center font-medium text-accent hover:underline disabled:opacity-50 sm:min-h-[32px]"
                           >
                             Set primary
                           </button>
@@ -595,7 +622,7 @@ export function ProviderListingImagesPanel({
                             type="button"
                             disabled={busyImageId === img.id || storageUnavailable}
                             onClick={() => setConfirmDeleteId(img.id)}
-                            className="inline-flex cursor-pointer items-center gap-1 text-danger-text hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 text-danger-text hover:underline disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[32px]"
                           >
                             <Trash2 size={12} aria-hidden="true" />
                             <span>Delete</span>
@@ -606,14 +633,14 @@ export function ProviderListingImagesPanel({
                               type="button"
                               disabled={busyImageId === img.id}
                               onClick={() => handleDelete(img.id)}
-                              className="cursor-pointer rounded-[4px] bg-danger px-2 py-0.5 font-medium text-card disabled:opacity-50"
+                              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[4px] bg-danger px-3 font-medium text-card disabled:opacity-50 sm:min-h-[28px] sm:px-2"
                             >
                               Confirm
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="cursor-pointer text-ink-secondary hover:text-ink"
+                              className="inline-flex min-h-[44px] cursor-pointer items-center px-2 text-ink-secondary hover:text-ink sm:min-h-[28px] sm:px-1"
                             >
                               Cancel
                             </button>

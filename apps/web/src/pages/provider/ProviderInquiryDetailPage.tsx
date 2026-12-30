@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, Mail, Phone } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
@@ -18,6 +18,7 @@ import { DataErrorState } from "../../components/DataStates";
 import { useAuth } from "../../context/AuthContext";
 import { getReadableErrorMessage } from "../../context/ListingsContext";
 import { ROOM_TYPE_LABELS } from "../../data/listings";
+import { normalizeTelUri } from "../../utils/providerState";
 import { ProviderPortalLayout } from "./ProviderPortalLayout";
 
 const STATUS_BADGE: Record<InquiryStatus, string> = {
@@ -49,9 +50,18 @@ export function ProviderInquiryDetailPage() {
   const [notFound, setNotFound] = useState(false);
 
   const [note, setNote] = useState("");
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState<ProviderInquiryTargetStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const confirmCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const closeTriggerBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (confirmCloseOpen) {
+      confirmCloseBtnRef.current?.focus();
+    }
+  }, [confirmCloseOpen]);
 
   const loadInquiry = useCallback(
     async (signal?: AbortSignal) => {
@@ -102,11 +112,13 @@ export function ProviderInquiryDetailPage() {
       });
       setInquiry(updated);
       setNote("");
+      setConfirmCloseOpen(false);
       setActionSuccess(
         `Inquiry marked as ${INQUIRY_STATUS_LABELS[target]}.`
       );
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
+        setConfirmCloseOpen(false);
         setActionError(
           "This inquiry's status changed before your update. Refreshed with the latest state."
         );
@@ -118,6 +130,13 @@ export function ProviderInquiryDetailPage() {
       setUpdatingStatus(null);
     }
   };
+
+  const handleCancelClose = () => {
+    setConfirmCloseOpen(false);
+    closeTriggerBtnRef.current?.focus();
+  };
+
+  const telHref = inquiry ? normalizeTelUri(inquiry.contact_phone) : "";
 
   const allowedTransitions = inquiry
     ? getAllowedProviderInquiryTransitions(inquiry.status)
@@ -207,20 +226,28 @@ export function ProviderInquiryDetailPage() {
 
               {allowedTransitions.length > 0 && (
                 <div className="mt-6 border-t border-line pt-5">
-                  <label
-                    htmlFor="provider-inquiry-note"
-                    className="block font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted"
-                  >
-                    Optional status note
-                  </label>
-                  <input
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="provider-inquiry-note"
+                      className="block font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted"
+                    >
+                      Optional status note
+                    </label>
+                    <span
+                      aria-live="polite"
+                      className="font-mono text-[11px] text-ink-muted tabular-nums"
+                    >
+                      {note.length}/1000
+                    </span>
+                  </div>
+                  <textarea
                     id="provider-inquiry-note"
-                    type="text"
+                    rows={3}
                     maxLength={1000}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="e.g., Called student to schedule a visit"
-                    className="mt-1.5 h-10 w-full rounded-[8px] border border-line bg-raised px-3 text-[13px] text-ink focus:border-accent focus:outline-none"
+                    className="mt-1.5 w-full resize-y rounded-[8px] border border-line bg-raised px-3 py-2.5 text-[13px] leading-[1.5] text-ink focus:border-accent focus:outline-none"
                   />
 
                   <div className="mt-3 flex flex-wrap gap-2.5">
@@ -229,24 +256,77 @@ export function ProviderInquiryDetailPage() {
                         type="button"
                         disabled={updatingStatus !== null}
                         onClick={() => handleTransition("contacted")}
-                        className="inline-flex h-10 cursor-pointer items-center rounded-[8px] bg-accent px-4 text-[13px] font-medium text-card hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[8px] bg-accent px-4 text-[13px] font-medium text-card hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[40px]"
                       >
                         {updatingStatus === "contacted"
                           ? "Updating..."
                           : "Mark Contacted"}
                       </button>
                     )}
-                    {allowedTransitions.includes("closed") && (
+                    {allowedTransitions.includes("closed") && !confirmCloseOpen && (
                       <button
+                        ref={closeTriggerBtnRef}
                         type="button"
                         disabled={updatingStatus !== null}
-                        onClick={() => handleTransition("closed")}
-                        className="inline-flex h-10 cursor-pointer items-center rounded-[8px] border border-line-strong bg-card px-4 text-[13px] font-medium text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-60"
+                        onClick={() => {
+                          setActionError(null);
+                          setConfirmCloseOpen(true);
+                        }}
+                        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[8px] border border-danger/35 bg-card px-4 text-[13px] font-medium text-danger-text hover:bg-danger/5 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[40px]"
                       >
-                        {updatingStatus === "closed" ? "Closing..." : "Close Inquiry"}
+                        Close Inquiry
                       </button>
                     )}
                   </div>
+
+                  {allowedTransitions.includes("closed") && confirmCloseOpen && (
+                    <div
+                      role="alertdialog"
+                      aria-labelledby="confirm-close-inquiry-title"
+                      aria-describedby="confirm-close-inquiry-desc"
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape" && updatingStatus === null) {
+                          e.preventDefault();
+                          handleCancelClose();
+                        }
+                      }}
+                      className="mt-4 rounded-[8px] border border-danger/35 bg-danger/5 p-4"
+                    >
+                      <p
+                        id="confirm-close-inquiry-title"
+                        className="text-[13px] font-medium text-danger-text"
+                      >
+                        Close this inquiry permanently?
+                      </p>
+                      <p
+                        id="confirm-close-inquiry-desc"
+                        className="mt-1 text-[12px] leading-[1.5] text-ink-secondary"
+                      >
+                        Closing an inquiry cannot be undone. You will still be able to view this record and its status history, but no further status updates will be allowed.
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          ref={confirmCloseBtnRef}
+                          type="button"
+                          disabled={updatingStatus !== null}
+                          onClick={() => handleTransition("closed")}
+                          className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[6px] bg-danger px-4 text-[13px] font-medium text-card hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[36px]"
+                        >
+                          {updatingStatus === "closed"
+                            ? "Closing..."
+                            : "Yes, close inquiry"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingStatus !== null}
+                          onClick={handleCancelClose}
+                          className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[6px] border border-line-strong bg-card px-4 text-[13px] font-medium text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[36px]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -307,16 +387,18 @@ export function ProviderInquiryDetailPage() {
             </p>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <a
-                href={`tel:${inquiry.contact_phone}`}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[8px] bg-accent px-4 text-[13px] font-medium text-card hover:bg-accent-hover"
-              >
-                <Phone size={15} aria-hidden="true" />
-                <span>Call</span>
-              </a>
+              {telHref && (
+                <a
+                  href={telHref}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[8px] bg-accent px-4 text-[13px] font-medium text-card hover:bg-accent-hover sm:min-h-[40px]"
+                >
+                  <Phone size={15} aria-hidden="true" />
+                  <span>Call</span>
+                </a>
+              )}
               <a
                 href={`mailto:${inquiry.contact_email}`}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[8px] border border-line-strong bg-card px-4 text-[13px] font-medium text-ink hover:bg-raised"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[8px] border border-line-strong bg-card px-4 text-[13px] font-medium text-ink hover:bg-raised sm:min-h-[40px]"
               >
                 <Mail size={15} aria-hidden="true" />
                 <span>Email</span>

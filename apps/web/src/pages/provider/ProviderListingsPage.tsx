@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Building2,
   CheckCircle2,
@@ -8,7 +8,7 @@ import {
   Pencil,
   PlusCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import {
   deactivateProviderListing,
@@ -18,8 +18,14 @@ import {
   type ProviderListingStatus,
 } from "../../api/providerApi";
 import { DataErrorState } from "../../components/DataStates";
-import { getReadableErrorMessage } from "../../context/ListingsContext";
+import { getReadableErrorMessage, useListings } from "../../context/ListingsContext";
 import { formatMonthlyRent, ROOM_TYPE_LABELS } from "../../data/listings";
+import {
+  buildProviderListingSearchParams,
+  getClampedProviderPage,
+  parseProviderListingStatusFilter,
+  type ProviderListingStatusFilter,
+} from "../../utils/providerState";
 import { ProviderPortalLayout } from "./ProviderPortalLayout";
 
 const STATUS_FILTERS: readonly { value: ProviderListingStatus | "all"; label: string }[] = [
@@ -38,8 +44,19 @@ const STATUS_BADGE: Record<ProviderListingStatus, string> = {
 const PAGE_LIMIT = 10;
 
 export function ProviderListingsPage() {
-  const [statusFilter, setStatusFilter] = useState<ProviderListingStatus | "all">("all");
+  const { retry: refreshPublicListings } = useListings();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statusFilter = useMemo(
+    () => parseProviderListingStatusFilter(searchParams),
+    [searchParams]
+  );
   const [page, setPage] = useState(1);
+
+  const handleStatusFilterChange = (nextStatus: ProviderListingStatusFilter) => {
+    setSearchParams(buildProviderListingSearchParams(nextStatus));
+    setPage(1);
+    setSuccessMessage(null);
+  };
   const [items, setItems] = useState<ProviderListing[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -67,6 +84,13 @@ export function ProviderListingsPage() {
     )
       .then((resp) => {
         if (controller.signal.aborted) return;
+        const clampedPage = getClampedProviderPage(page, resp.total_pages);
+        if (clampedPage !== page) {
+          setTotal(resp.total);
+          setTotalPages(resp.total_pages);
+          setPage(clampedPage);
+          return;
+        }
         setItems(resp.items);
         setTotal(resp.total);
         setTotalPages(resp.total_pages);
@@ -94,6 +118,7 @@ export function ProviderListingsPage() {
       await deactivateProviderListing(listing.id);
       setConfirmDeactivateId(null);
       setSuccessMessage(`"${listing.title}" has been deactivated. Existing inquiries are preserved.`);
+      refreshPublicListings();
       setReloadTick((t) => t + 1);
     } catch (err) {
       setActionError(getReadableErrorMessage(err));
@@ -109,24 +134,24 @@ export function ProviderListingsPage() {
     >
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter listings by status">
-          {STATUS_FILTERS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                setStatusFilter(opt.value);
-                setPage(1);
-                setSuccessMessage(null);
-              }}
-              className={`inline-flex h-9 cursor-pointer items-center rounded-[8px] px-3.5 text-[13px] font-medium transition-colors ${
-                statusFilter === opt.value
-                  ? "bg-accent text-card"
-                  : "border border-line bg-card text-ink-secondary hover:bg-raised hover:text-ink"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {STATUS_FILTERS.map((opt) => {
+            const isActive = statusFilter === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => handleStatusFilterChange(opt.value)}
+                className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-[8px] px-3.5 text-[13px] font-medium transition-colors sm:min-h-[36px] ${
+                  isActive
+                    ? "bg-accent text-card"
+                    : "border border-line bg-card text-ink-secondary hover:bg-raised hover:text-ink"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-4">
@@ -135,7 +160,7 @@ export function ProviderListingsPage() {
           </span>
           <Link
             to="/provider/listings/new"
-            className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-accent px-3.5 text-[13px] font-medium text-card transition-colors hover:bg-accent-hover"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] bg-accent px-3.5 text-[13px] font-medium text-card transition-colors hover:bg-accent-hover sm:min-h-[36px]"
           >
             <PlusCircle size={14} aria-hidden="true" />
             <span>Add Listing</span>
@@ -227,21 +252,21 @@ export function ProviderListingsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     to={`/provider/listings/${listing.id}/edit`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-line bg-card px-3 text-[13px] font-medium text-ink hover:bg-raised"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-line bg-card px-3.5 text-[13px] font-medium text-ink hover:bg-raised sm:min-h-[36px] sm:px-3"
                   >
                     <Pencil size={13} aria-hidden="true" />
                     <span>Edit</span>
                   </Link>
                   <Link
                     to={`/provider/listings/${listing.id}/edit#images`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-line bg-card px-3 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-line bg-card px-3.5 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink sm:min-h-[36px] sm:px-3"
                   >
                     <ImageIcon size={13} aria-hidden="true" />
                     <span>Images</span>
                   </Link>
                   <Link
                     to={`/provider/inquiries?listing_id=${encodeURIComponent(listing.id)}`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-line bg-card px-3 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-line bg-card px-3.5 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink sm:min-h-[36px] sm:px-3"
                   >
                     <MessageSquareText size={13} aria-hidden="true" />
                     <span>Inquiries</span>
@@ -249,7 +274,7 @@ export function ProviderListingsPage() {
                   {listing.status === "active" && (
                     <Link
                       to={`/pg/${listing.id}`}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-line bg-card px-3 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-line bg-card px-3.5 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink sm:min-h-[36px] sm:px-3"
                     >
                       <span>Preview</span>
                       <ExternalLink size={13} aria-hidden="true" />
@@ -262,7 +287,7 @@ export function ProviderListingsPage() {
                         setConfirmDeactivateId(listing.id);
                         setActionError(null);
                       }}
-                      className="inline-flex h-9 cursor-pointer items-center rounded-[8px] border border-danger/30 bg-card px-3 text-[13px] font-medium text-danger-text hover:bg-danger/5"
+                      className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[8px] border border-danger/30 bg-card px-3.5 text-[13px] font-medium text-danger-text hover:bg-danger/5 sm:min-h-[36px] sm:px-3"
                     >
                       Deactivate
                     </button>
@@ -271,7 +296,17 @@ export function ProviderListingsPage() {
               </div>
 
               {listing.status !== "inactive" && confirmDeactivateId === listing.id && (
-                <div className="mt-4 rounded-[8px] border border-danger/30 bg-danger/5 p-4">
+                <div
+                  role="alertdialog"
+                  aria-label={`Confirm deactivation of ${listing.title}`}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && deactivatingId !== listing.id) {
+                      e.preventDefault();
+                      setConfirmDeactivateId(null);
+                    }
+                  }}
+                  className="mt-4 rounded-[8px] border border-danger/30 bg-danger/5 p-4"
+                >
                   <p className="text-[13px] font-medium text-danger-text">
                     Deactivate &ldquo;{listing.title}&rdquo;? It will be hidden from students, while past inquiries remain accessible.
                   </p>
@@ -280,14 +315,15 @@ export function ProviderListingsPage() {
                       type="button"
                       disabled={deactivatingId === listing.id}
                       onClick={() => handleDeactivate(listing)}
-                      className="inline-flex h-9 cursor-pointer items-center rounded-[6px] bg-danger px-3.5 text-[13px] font-medium text-card hover:opacity-90 disabled:opacity-60"
+                      className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[6px] bg-danger px-4 text-[13px] font-medium text-card hover:opacity-90 disabled:opacity-60 sm:min-h-[36px] sm:px-3.5"
                     >
                       {deactivatingId === listing.id ? "Deactivating..." : "Yes, deactivate"}
                     </button>
                     <button
                       type="button"
+                      disabled={deactivatingId === listing.id}
                       onClick={() => setConfirmDeactivateId(null)}
-                      className="inline-flex h-9 cursor-pointer items-center rounded-[6px] border border-line-strong bg-card px-3.5 text-[13px] text-ink hover:bg-raised"
+                      className="inline-flex min-h-[44px] cursor-pointer items-center rounded-[6px] border border-line-strong bg-card px-4 text-[13px] text-ink hover:bg-raised disabled:opacity-60 sm:min-h-[36px] sm:px-3.5"
                     >
                       Cancel
                     </button>

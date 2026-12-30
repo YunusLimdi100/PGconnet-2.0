@@ -319,16 +319,19 @@ export function HeroSection({
                 <Link
                   to={`/pg/${encodeURIComponent(heroListing.id)}`}
                   aria-label={`View details for ${heroListing.title}`}
-                  className="group relative block aspect-[4/3] overflow-hidden bg-raised lg:aspect-[5/5.4]"
+                  className="group relative block aspect-[4/3] overflow-hidden bg-raised"
                 >
                   {/* Separate GSAP parallax wrapper from CSS hover-zoom to avoid transform conflicts */}
                   <div className="manifesto-hero-media h-full w-full will-change-transform">
                     <ListingImage
                       src={heroListing.image}
                       alt={heroListing.imageAlt}
+                      width={800}
+                      height={600}
                       loading="eager"
+                      decoding="async"
                       fetchPriority="high"
-                      className="h-full w-full scale-[1.01] object-cover object-center transition-transform duration-700 ease-[var(--ease-editorial)] group-hover:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none"
+                      className="h-full w-full object-cover object-center transition-transform duration-700 ease-[var(--ease-editorial)] group-hover:scale-[1.04] motion-reduce:transform-none motion-reduce:transition-none"
                       fallbackClassName="flex h-full w-full items-center justify-center text-[13px] text-ink-muted"
                     />
                   </div>

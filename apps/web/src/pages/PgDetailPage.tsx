@@ -40,6 +40,7 @@ import {
   type AvailabilityStatus,
   type PgListing,
 } from "../data/listings";
+import { resolveListingCoverImage } from "../utils/imageQuality";
 
 const AVAILABILITY_DOT: Record<AvailabilityStatus, string> = {
   available: "bg-success",
@@ -130,19 +131,18 @@ export function PgDetailPage() {
         getListingImagesAsync(result.id, { signal: controller.signal })
           .then((images) => {
             if (controller.signal.aborted) return;
-            const validGallery = images
-              .filter((img) => Boolean(img.url))
-              .map((img) => ({
-                src: img.url as string,
-                alt: `${result.title} photo`,
-              }));
-            if (validGallery.length > 0) {
+            const resolved = resolveListingCoverImage(
+              result.image,
+              images,
+              result.title
+            );
+            if (resolved.gallery.length > 0) {
               setListing((prev) =>
                 prev && prev.id === result.id
                   ? {
                       ...prev,
-                      image: prev.image || validGallery[0].src,
-                      gallery: validGallery,
+                      image: resolved.primarySrc,
+                      gallery: resolved.gallery,
                     }
                   : prev
               );
@@ -345,6 +345,7 @@ export function PgDetailPage() {
             src={listing.image}
             alt={listing.imageAlt}
             loading="eager"
+            decoding="async"
             fetchPriority="high"
             className="case-cover-media h-full w-full object-cover object-center"
             fallbackClassName="flex h-full w-full items-center justify-center bg-ink text-[14px] text-white/60"

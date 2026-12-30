@@ -46,12 +46,14 @@ export function Navbar({ shortlistCount, onOpenShortlist }: NavbarProps) {
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
 
+  const isProvider = isAuthenticated && user?.role === "contractor";
   const workspacePath =
     user?.role === "contractor"
       ? "/provider"
       : user?.role === "admin"
         ? "/admin"
         : "/account";
+  const workspaceLabel = isProvider ? "Provider Workspace" : user?.full_name ?? "Workspace";
 
   const handleSignOut = async () => {
     closeMenu();
@@ -162,32 +164,45 @@ export function Navbar({ shortlistCount, onOpenShortlist }: NavbarProps) {
               )}
             </Link>
 
-            <a
-              href="/#how-it-works"
-              className="inline-flex h-16 items-center text-[14px] leading-[20px] font-normal text-ink-secondary transition-colors duration-150 hover:text-ink"
-            >
-              How it works
-            </a>
+            {!isProvider && (
+              <a
+                href="/#how-it-works"
+                className="inline-flex h-16 items-center text-[14px] leading-[20px] font-normal text-ink-secondary transition-colors duration-150 hover:text-ink"
+              >
+                How it works
+              </a>
+            )}
 
-            <button
-              type="button"
-              onClick={onOpenShortlist}
-              className="inline-flex cursor-pointer items-center gap-2 text-[14px] leading-[20px] font-normal text-ink-secondary transition-colors duration-150 hover:text-ink active:scale-[0.97]"
-            >
-              <span>Shortlist</span>
-              <span className={countBadgeClass}>{shortlistCount}</span>
-            </button>
+            {isProvider ? (
+              <Link
+                to="/provider"
+                className="inline-flex h-16 items-center text-[14px] leading-[20px] font-normal text-ink-secondary transition-colors duration-150 hover:text-ink"
+              >
+                Provider Workspace
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenShortlist}
+                className="inline-flex cursor-pointer items-center gap-2 text-[14px] leading-[20px] font-normal text-ink-secondary transition-colors duration-150 hover:text-ink active:scale-[0.97]"
+              >
+                <span>Shortlist</span>
+                <span className={countBadgeClass}>{shortlistCount}</span>
+              </button>
+            )}
           </nav>
 
           <div className="hidden items-center gap-4 md:flex">
             {isAuthenticated && user ? (
               <div className="flex items-center gap-3">
-                <Link
-                  to={workspacePath}
-                  className="text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
-                >
-                  {user.full_name}
-                </Link>
+                {!isProvider && (
+                  <Link
+                    to={workspacePath}
+                    className="text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
+                  >
+                    {workspaceLabel}
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -204,28 +219,48 @@ export function Navbar({ shortlistCount, onOpenShortlist }: NavbarProps) {
                 Sign in
               </Link>
             )}
-            <Link
-              to="/browse"
-              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] bg-ink px-4 text-[13px] font-medium text-card transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-accent hover:shadow-[0_8px_18px_-6px_rgba(24,72,216,0.45)] active:translate-y-0 active:scale-[0.97] motion-reduce:transform-none motion-reduce:transition-none"
-            >
-              <span>Find a room</span>
-              <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden="true" />
-            </Link>
+            {isProvider ? (
+              <Link
+                to="/provider/listings/new"
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] bg-ink px-4 text-[13px] font-medium text-card transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-accent hover:shadow-[0_8px_18px_-6px_rgba(24,72,216,0.45)] active:translate-y-0 active:scale-[0.97] motion-reduce:transform-none motion-reduce:transition-none"
+              >
+                <span>Add listing</span>
+                <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link
+                to="/browse"
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] bg-ink px-4 text-[13px] font-medium text-card transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-accent hover:shadow-[0_8px_18px_-6px_rgba(24,72,216,0.45)] active:translate-y-0 active:scale-[0.97] motion-reduce:transform-none motion-reduce:transition-none"
+              >
+                <span>Find a room</span>
+                <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden="true" />
+              </Link>
+            )}
           </div>
 
           {/* Mobile controls */}
           <div className="flex items-center gap-2 md:hidden">
-            <button
-              type="button"
-              onClick={() => {
-                closeMenu();
-                onOpenShortlist();
-              }}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border border-line bg-card/75 px-3 text-[13px] text-ink-secondary transition-colors duration-150 hover:bg-raised hover:text-ink active:scale-[0.97]"
-            >
-              <span>Shortlist</span>
-              <span className={countBadgeClass}>{shortlistCount}</span>
-            </button>
+            {isProvider ? (
+              <Link
+                to="/provider"
+                onClick={closeMenu}
+                className="inline-flex min-h-[40px] items-center rounded-[8px] border border-line bg-card/75 px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:bg-raised"
+              >
+                Workspace
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  closeMenu();
+                  onOpenShortlist();
+                }}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border border-line bg-card/75 px-3 text-[13px] text-ink-secondary transition-colors duration-150 hover:bg-raised hover:text-ink active:scale-[0.97]"
+              >
+                <span>Shortlist</span>
+                <span className={countBadgeClass}>{shortlistCount}</span>
+              </button>
+            )}
             <button
               ref={toggleBtnRef}
               type="button"
@@ -356,33 +391,35 @@ export function Navbar({ shortlistCount, onOpenShortlist }: NavbarProps) {
                   </a>
                 </motion.div>
 
-                <motion.div
-                  custom={2}
-                  variants={mobileItemVariants}
-                  initial="hidden"
-                  animate="visible"
-                  exit="exit"
-                  className="border-b border-white/10 py-4"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeMenu();
-                      onOpenShortlist();
-                    }}
-                    className="group flex w-full cursor-pointer items-baseline justify-between gap-4 text-left"
+                {!isProvider && (
+                  <motion.div
+                    custom={2}
+                    variants={mobileItemVariants}
+                    initial="hidden"
+                    animate="visible"
+                    exit="exit"
+                    className="border-b border-white/10 py-4"
                   >
-                    <span className="inline-flex items-center gap-3 font-serif text-[38px] leading-[1.1] font-normal tracking-[-0.025em] text-card transition-colors group-hover:text-raised sm:text-[42px]">
-                      <span>Shortlist</span>
-                      <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-2 font-mono text-[12px] leading-none font-medium text-card tabular-nums">
-                        {shortlistCount}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeMenu();
+                        onOpenShortlist();
+                      }}
+                      className="group flex w-full cursor-pointer items-baseline justify-between gap-4 text-left"
+                    >
+                      <span className="inline-flex items-center gap-3 font-serif text-[38px] leading-[1.1] font-normal tracking-[-0.025em] text-card transition-colors group-hover:text-raised sm:text-[42px]">
+                        <span>Shortlist</span>
+                        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-2 font-mono text-[12px] leading-none font-medium text-card tabular-nums">
+                          {shortlistCount}
+                        </span>
                       </span>
-                    </span>
-                    <span className="font-mono text-[12px] text-white/65 tabular-nums">
-                      03
-                    </span>
-                  </button>
-                </motion.div>
+                      <span className="font-mono text-[12px] text-white/65 tabular-nums">
+                        03
+                      </span>
+                    </button>
+                  </motion.div>
+                )}
               </nav>
 
               {/* Overlay footer CTA */}
@@ -401,7 +438,7 @@ export function Navbar({ shortlistCount, onOpenShortlist }: NavbarProps) {
                       onClick={closeMenu}
                       className="flex h-11 flex-1 items-center justify-center rounded-[8px] border border-white/20 text-[14px] font-medium text-card transition-colors hover:bg-white/10"
                     >
-                      Workspace
+                      {isProvider ? "Provider Workspace" : "Workspace"}
                     </Link>
                     <button
                       type="button"
@@ -421,11 +458,11 @@ export function Navbar({ shortlistCount, onOpenShortlist }: NavbarProps) {
                   </Link>
                 )}
                 <Link
-                  to="/browse"
+                  to={isProvider ? "/provider/listings/new" : "/browse"}
                   onClick={closeMenu}
                   className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-accent text-[15px] font-medium text-card transition-colors hover:bg-accent-hover active:scale-[0.98]"
                 >
-                  <span>Find a room</span>
+                  <span>{isProvider ? "Add listing" : "Find a room"}</span>
                   <ArrowUpRight size={16} strokeWidth={1.75} aria-hidden="true" />
                 </Link>
               </motion.div>

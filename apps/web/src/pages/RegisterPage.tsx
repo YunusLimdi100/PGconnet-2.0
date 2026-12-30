@@ -1,10 +1,16 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowRight, Building2, CheckCircle2, Eye, EyeOff, GraduationCap } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import {
+  parseRegistrationAccountType,
+  type RegistrationAccountType,
+} from "../utils/providerState";
 
-type AccountType = "student" | "provider";
+type AccountType = RegistrationAccountType;
+
+const ACCOUNT_TYPES: readonly AccountType[] = ["student", "provider"];
 
 function validateClientPassword(password: string, email: string): string | null {
   if (password.length < 8) {
@@ -25,7 +31,42 @@ function validateClientPassword(password: string, email: string): string | null 
 
 export function RegisterPage() {
   const { register, registerProvider } = useAuth();
-  const [accountType, setAccountType] = useState<AccountType>("student");
+  const [searchParams] = useSearchParams();
+  const [accountType, setAccountType] = useState<AccountType>(() =>
+    parseRegistrationAccountType(searchParams)
+  );
+  const studentRadioRef = useRef<HTMLButtonElement>(null);
+  const providerRadioRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setAccountType(parseRegistrationAccountType(searchParams));
+  }, [searchParams]);
+
+  const handleAccountTypeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    let next: AccountType | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      const idx = ACCOUNT_TYPES.indexOf(accountType);
+      next = ACCOUNT_TYPES[(idx + 1) % ACCOUNT_TYPES.length];
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      const idx = ACCOUNT_TYPES.indexOf(accountType);
+      next = ACCOUNT_TYPES[(idx - 1 + ACCOUNT_TYPES.length) % ACCOUNT_TYPES.length];
+    } else if (event.key === "Home") {
+      next = ACCOUNT_TYPES[0];
+    } else if (event.key === "End") {
+      next = ACCOUNT_TYPES[ACCOUNT_TYPES.length - 1];
+    }
+
+    if (next) {
+      event.preventDefault();
+      setAccountType(next);
+      setError(null);
+      if (next === "student") {
+        studentRadioRef.current?.focus();
+      } else {
+        providerRadioRef.current?.focus();
+      }
+    }
+  };
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -147,17 +188,20 @@ export function RegisterPage() {
                 <div
                   role="radiogroup"
                   aria-label="Account type"
+                  onKeyDown={handleAccountTypeKeyDown}
                   className="mt-5 grid grid-cols-2 gap-1.5 rounded-[10px] border border-line bg-raised p-1"
                 >
                   <button
+                    ref={studentRadioRef}
                     type="button"
                     role="radio"
                     aria-checked={accountType === "student"}
+                    tabIndex={accountType === "student" ? 0 : -1}
                     onClick={() => {
                       setAccountType("student");
                       setError(null);
                     }}
-                    className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[7px] px-3 text-[13px] font-medium transition-colors ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[7px] px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 sm:min-h-[40px] ${
                       accountType === "student"
                         ? "bg-card text-ink shadow-[0_1px_2px_rgba(23,32,51,0.08)] ring-1 ring-line-strong"
                         : "text-ink-secondary hover:text-ink"
@@ -167,14 +211,16 @@ export function RegisterPage() {
                     <span>Student</span>
                   </button>
                   <button
+                    ref={providerRadioRef}
                     type="button"
                     role="radio"
                     aria-checked={accountType === "provider"}
+                    tabIndex={accountType === "provider" ? 0 : -1}
                     onClick={() => {
                       setAccountType("provider");
                       setError(null);
                     }}
-                    className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[7px] px-3 text-[13px] font-medium transition-colors ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[7px] px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 sm:min-h-[40px] ${
                       accountType === "provider"
                         ? "bg-card text-ink shadow-[0_1px_2px_rgba(23,32,51,0.08)] ring-1 ring-line-strong"
                         : "text-ink-secondary hover:text-ink"

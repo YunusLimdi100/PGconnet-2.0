@@ -5,23 +5,19 @@ import { ApiError } from "../../api/client";
 import {
   INQUIRY_STATUS_LABELS,
   type InquiryStatus,
-  type InquirySummary,
 } from "../../api/inquiriesApi";
 import {
-  fetchProviderInquiries,
-  fetchProviderListings,
+  getProviderSummary,
+  type ProviderSummaryResponse,
 } from "../../api/providerApi";
 import { useAuth } from "../../context/AuthContext";
 import { getReadableErrorMessage } from "../../context/ListingsContext";
+import {
+  getProviderKpiHref,
+  resolveTotalProviderListings,
+  type ProviderKpiKey,
+} from "../../utils/providerState";
 import { ProviderPortalLayout } from "./ProviderPortalLayout";
-
-interface MetricState {
-  activeListings: number | null;
-  draftListings: number | null;
-  inactiveListings: number | null;
-  newInquiries: number | null;
-  contactedInquiries: number | null;
-}
 
 const STATUS_BADGE: Record<InquiryStatus, string> = {
   new: "border-accent/30 bg-accent/10 text-accent",
@@ -42,142 +38,156 @@ function formatDate(iso: string): string {
 
 export function ProviderOverviewPage() {
   const { user } = useAuth();
-  const [metrics, setMetrics] = useState<MetricState>({
-    activeListings: null,
-    draftListings: null,
-    inactiveListings: null,
-    newInquiries: null,
-    contactedInquiries: null,
-  });
-  const [recentInquiries, setRecentInquiries] = useState<InquirySummary[]>([]);
+  const [summary, setSummary] = useState<ProviderSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [warnings, setWarnings] = useState<string[]>([]);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    setWarnings([]);
+    setErrorMessage(null);
 
-    Promise.allSettled([
-      fetchProviderListings({ status: "active", page: 1, limit: 1 }, { signal: controller.signal }),
-      fetchProviderListings({ status: "draft", page: 1, limit: 1 }, { signal: controller.signal }),
-      fetchProviderListings({ status: "inactive", page: 1, limit: 1 }, { signal: controller.signal }),
-      fetchProviderInquiries({ status: "new", page: 1, limit: 1 }, { signal: controller.signal }),
-      fetchProviderInquiries({ status: "contacted", page: 1, limit: 1 }, { signal: controller.signal }),
-      fetchProviderInquiries({ page: 1, limit: 5 }, { signal: controller.signal }),
-    ]).then((results) => {
-      if (controller.signal.aborted) return;
-
-      const failedMessages: string[] = [];
-      const readTotal = (idx: number, label: string): number | null => {
-        const res = results[idx];
-        if (res.status === "fulfilled") {
-          return res.value.total;
+    getProviderSummary({ signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setSummary(data);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof ApiError && err.kind === "aborted") return;
+        setSummary(null);
+        setErrorMessage(getReadableErrorMessage(err));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
         }
-        if (!(res.reason instanceof ApiError && res.reason.kind === "aborted")) {
-          failedMessages.push(`${label}: ${getReadableErrorMessage(res.reason)}`);
-        }
-        return null;
-      };
-
-      setMetrics({
-        activeListings: readTotal(0, "Active listings"),
-        draftListings: readTotal(1, "Draft listings"),
-        inactiveListings: readTotal(2, "Inactive listings"),
-        newInquiries: readTotal(3, "New inquiries"),
-        contactedInquiries: readTotal(4, "Contacted inquiries"),
       });
-
-      const recentRes = results[5];
-      if (recentRes.status === "fulfilled") {
-        setRecentInquiries(recentRes.value.items);
-      } else if (!(recentRes.reason instanceof ApiError && recentRes.reason.kind === "aborted")) {
-        failedMessages.push(`Recent inquiries: ${getReadableErrorMessage(recentRes.reason)}`);
-      }
-
-      setWarnings(failedMessages);
-      setLoading(false);
-    });
 
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [reloadTick]);
 
-  const totalListingsKnown =
-    metrics.activeListings !== null ||
-    metrics.draftListings !== null ||
-    metrics.inactiveListings !== null
-      ? (metrics.activeListings ?? 0) +
-        (metrics.draftListings ?? 0) +
-        (metrics.inactiveListings ?? 0)
-      : null;
+  const metrics = {
+    activeListings: summary ? summary.listings.active : null,
+    draftListings: summary ? summary.listings.draft : null,
+    inactiveListings: summary ? summary.listings.inactive : null,
+    newInquiries: summary ? summary.inquiries.new : null,
+    contactedInquiries: summary ? summary.inquiries.contacted : null,
+  };
+  const recentInquiries = summary?.recent_inquiries ?? [];
+  const totalListingsExact = resolveTotalProviderListings(metrics);
 
   return (
     <ProviderPortalLayout
       title={user ? `Welcome, ${user.full_name}` : "Provider Overview"}
       subtitle="Publish your PG residences, keep details up to date, and respond directly to interested students."
     >
-      {warnings.length > 0 && (
+      {errorMessage && (
         <div
           role="alert"
-          className="mb-6 rounded-[8px] border border-warning/40 bg-warning/10 px-4 py-3 text-[13px] text-ink"
+          className="mb-6 flex flex-col gap-3 rounded-[8px] border border-warning/40 bg-warning/10 px-4 py-3 text-[13px] text-ink sm:flex-row sm:items-start sm:justify-between"
         >
-          <p className="font-medium">Some dashboard metrics could not be loaded:</p>
-          <ul className="mt-1 list-disc pl-5 text-ink-secondary">
-            {warnings.map((msg) => (
-              <li key={msg}>{msg}</li>
-            ))}
-          </ul>
+          <div>
+            <p className="font-medium">Unable to load dashboard summary:</p>
+            <p className="mt-1 text-ink-secondary">{errorMessage}</p>
+          </div>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center self-start rounded-[6px] border border-line-strong bg-card px-3 text-[12px] font-medium text-ink transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[32px]"
+          >
+            Retry
+          </button>
         </div>
       )}
 
       {/* Primary KPI grid */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <div className="rounded-[12px] border border-line bg-card p-5">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-            Active Listings
-          </p>
-          <p className="mt-3 font-mono text-[30px] leading-none font-medium text-success-text tabular-nums">
-            {loading ? "—" : metrics.activeListings ?? "—"}
-          </p>
-        </div>
+        {(
+          [
+            {
+              key: "active_listings",
+              label: "Active Listings",
+              value: metrics.activeListings,
+              valueClass: "text-success-text",
+              colSpanClass: "",
+            },
+            {
+              key: "draft_listings",
+              label: "Draft Listings",
+              value: metrics.draftListings,
+              valueClass: "text-ink",
+              colSpanClass: "",
+            },
+            {
+              key: "inactive_listings",
+              label: "Inactive Listings",
+              value: metrics.inactiveListings,
+              valueClass: "text-ink-muted",
+              colSpanClass: "",
+            },
+            {
+              key: "new_inquiries",
+              label: "New Inquiries",
+              value: metrics.newInquiries,
+              valueClass: "text-accent",
+              colSpanClass: "",
+            },
+            {
+              key: "contacted_inquiries",
+              label: "Contacted",
+              value: metrics.contactedInquiries,
+              valueClass: "text-ink",
+              colSpanClass: "col-span-2 lg:col-span-1",
+            },
+          ] as Array<{
+            key: ProviderKpiKey;
+            label: string;
+            value: number | null;
+            valueClass: string;
+            colSpanClass: string;
+          }>
+        ).map((card) => {
+          const isInteractive = !loading && card.value !== null;
+          const cardContent = (
+            <>
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                {card.label}
+              </p>
+              <p
+                className={`mt-3 font-mono text-[30px] leading-none font-medium tabular-nums ${card.valueClass}`}
+              >
+                {loading ? "—" : card.value ?? "—"}
+              </p>
+            </>
+          );
 
-        <div className="rounded-[12px] border border-line bg-card p-5">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-            Draft Listings
-          </p>
-          <p className="mt-3 font-mono text-[30px] leading-none font-medium text-ink tabular-nums">
-            {loading ? "—" : metrics.draftListings ?? "—"}
-          </p>
-        </div>
+          if (!isInteractive) {
+            return (
+              <div
+                key={card.key}
+                className={`rounded-[12px] border border-line bg-card p-5 ${card.colSpanClass}`}
+              >
+                {cardContent}
+              </div>
+            );
+          }
 
-        <div className="rounded-[12px] border border-line bg-card p-5">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-            Inactive Listings
-          </p>
-          <p className="mt-3 font-mono text-[30px] leading-none font-medium text-ink-muted tabular-nums">
-            {loading ? "—" : metrics.inactiveListings ?? "—"}
-          </p>
-        </div>
-
-        <div className="rounded-[12px] border border-line bg-card p-5">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-            New Inquiries
-          </p>
-          <p className="mt-3 font-mono text-[30px] leading-none font-medium text-accent tabular-nums">
-            {loading ? "—" : metrics.newInquiries ?? "—"}
-          </p>
-        </div>
-
-        <div className="col-span-2 rounded-[12px] border border-line bg-card p-5 lg:col-span-1">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-            Contacted
-          </p>
-          <p className="mt-3 font-mono text-[30px] leading-none font-medium text-ink tabular-nums">
-            {loading ? "—" : metrics.contactedInquiries ?? "—"}
-          </p>
-        </div>
+          return (
+            <Link
+              key={card.key}
+              to={getProviderKpiHref(card.key)}
+              aria-label={`${card.label}: ${card.value}. View filtered list`}
+              className={`group rounded-[12px] border border-line bg-card p-5 transition-colors hover:border-accent hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${card.colSpanClass}`}
+            >
+              {cardContent}
+            </Link>
+          );
+        })}
       </div>
 
       {/* Quick actions */}
@@ -200,7 +210,7 @@ export function ProviderOverviewPage() {
           <Building2 size={20} strokeWidth={1.75} className="text-accent" aria-hidden="true" />
           <h2 className="mt-3 font-serif text-[22px] text-ink">View Listings</h2>
           <p className="mt-1 text-[13px] text-ink-secondary">
-            {totalListingsKnown === 0
+            {totalListingsExact === 0
               ? "No listings yet — start by publishing your first residence."
               : "Edit pricing, amenities, photos, and availability status."}
           </p>
@@ -236,6 +246,12 @@ export function ProviderOverviewPage() {
             {[1, 2].map((n) => (
               <div key={n} className="h-20 animate-pulse rounded-[12px] border border-line bg-raised" />
             ))}
+          </div>
+        ) : errorMessage ? (
+          <div className="rounded-[12px] border border-line bg-card p-8 text-center">
+            <p className="text-[14px] text-ink-secondary">
+              Recent inquiries could not be loaded. Use Retry above to try again.
+            </p>
           </div>
         ) : recentInquiries.length === 0 ? (
           <div className="rounded-[12px] border border-line bg-card p-8 text-center">
@@ -284,4 +300,3 @@ export function ProviderOverviewPage() {
     </ProviderPortalLayout>
   );
 }
-

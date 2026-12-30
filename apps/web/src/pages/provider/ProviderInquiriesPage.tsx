@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, MessageSquareText } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
@@ -14,6 +14,13 @@ import {
 } from "../../api/providerApi";
 import { DataErrorState } from "../../components/DataStates";
 import { getReadableErrorMessage } from "../../context/ListingsContext";
+import {
+  buildProviderInquirySearchParams,
+  getClampedProviderPage,
+  parseProviderInquirySearchParams,
+  resolveListingFilterOptions,
+  type ProviderInquiryStatusFilter,
+} from "../../utils/providerState";
 import { ProviderPortalLayout } from "./ProviderPortalLayout";
 
 const STATUS_FILTERS: readonly { value: InquiryStatus | "all"; label: string }[] = [
@@ -47,12 +54,15 @@ function formatTimestamp(iso: string): string {
 
 export function ProviderInquiriesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialListingId = searchParams.get("listing_id") ?? "";
-  const [statusFilter, setStatusFilter] = useState<InquiryStatus | "all">("all");
-  const [listingFilter, setListingFilter] = useState<string>(initialListingId);
-  const [page, setPage] = useState(1);
+  const queryState = useMemo(
+    () => parseProviderInquirySearchParams(searchParams),
+    [searchParams]
+  );
+  const { status: statusFilter, listingId: listingFilter, page } = queryState;
 
   const [listings, setListings] = useState<ProviderListing[]>([]);
+  const [listingsError, setListingsError] = useState<string | null>(null);
+  const [listingsReloadTick, setListingsReloadTick] = useState(0);
   const [items, setItems] = useState<InquirySummary[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -60,24 +70,48 @@ export function ProviderInquiriesPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
-  useEffect(() => {
-    setListingFilter(searchParams.get("listing_id") ?? "");
-  }, [searchParams]);
+  const updateQueryParams = (
+    next: Partial<{
+      status: ProviderInquiryStatusFilter;
+      listingId: string;
+      page: number;
+    }>,
+    options?: { replace?: boolean }
+  ) => {
+    const merged = {
+      status: next.status ?? statusFilter,
+      listingId: next.listingId ?? listingFilter,
+      page: next.page ?? page,
+    };
+    setSearchParams(buildProviderInquirySearchParams(merged), {
+      replace: options?.replace ?? false,
+    });
+  };
 
   // Populate listing filter dropdown with the provider's own listings.
   useEffect(() => {
     const controller = new AbortController();
+    setListingsError(null);
     fetchProviderListings({ page: 1, limit: 50 }, { signal: controller.signal })
       .then((resp) => {
-        if (!controller.signal.aborted) setListings(resp.items);
+        if (!controller.signal.aborted) {
+          setListings(resp.items);
+        }
       })
-      .catch(() => {
-        // Non-blocking: inquiry list still works without dropdown options.
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof ApiError && err.kind === "aborted") return;
+        setListingsError(getReadableErrorMessage(err));
       });
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [listingsReloadTick]);
+
+  const listingOptions = useMemo(
+    () => resolveListingFilterOptions(listings, listingFilter),
+    [listings, listingFilter]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,6 +129,20 @@ export function ProviderInquiriesPage() {
     )
       .then((resp) => {
         if (controller.signal.aborted) return;
+        const clampedPage = getClampedProviderPage(page, resp.total_pages);
+        if (clampedPage !== page) {
+          setTotal(resp.total);
+          setTotalPages(resp.total_pages);
+          setSearchParams(
+            buildProviderInquirySearchParams({
+              status: statusFilter,
+              listingId: listingFilter,
+              page: clampedPage,
+            }),
+            { replace: true }
+          );
+          return;
+        }
         setItems(resp.items);
         setTotal(resp.total);
         setTotalPages(resp.total_pages);
@@ -111,16 +159,14 @@ export function ProviderInquiriesPage() {
     return () => {
       controller.abort();
     };
-  }, [listingFilter, statusFilter, page, reloadTick]);
+  }, [listingFilter, statusFilter, page, reloadTick, setSearchParams]);
+
+  const handleStatusChange = (value: ProviderInquiryStatusFilter) => {
+    updateQueryParams({ status: value, page: 1 });
+  };
 
   const handleListingChange = (value: string) => {
-    setListingFilter(value);
-    setPage(1);
-    if (value) {
-      setSearchParams({ listing_id: value });
-    } else {
-      setSearchParams({});
-    }
+    updateQueryParams({ listingId: value, page: 1 });
   };
 
   return (
@@ -130,23 +176,24 @@ export function ProviderInquiriesPage() {
     >
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter inquiries by status">
-          {STATUS_FILTERS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                setStatusFilter(opt.value);
-                setPage(1);
-              }}
-              className={`inline-flex h-9 cursor-pointer items-center rounded-[8px] px-3.5 text-[13px] font-medium transition-colors ${
-                statusFilter === opt.value
-                  ? "bg-accent text-card"
-                  : "border border-line bg-card text-ink-secondary hover:bg-raised hover:text-ink"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {STATUS_FILTERS.map((opt) => {
+            const isActive = statusFilter === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => handleStatusChange(opt.value)}
+                className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-[8px] px-3.5 text-[13px] font-medium transition-colors sm:min-h-[36px] ${
+                  isActive
+                    ? "bg-accent text-card"
+                    : "border border-line bg-card text-ink-secondary hover:bg-raised hover:text-ink"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -157,9 +204,9 @@ export function ProviderInquiriesPage() {
             className="h-9 rounded-[8px] border border-line bg-card px-3 text-[13px] text-ink focus:border-accent focus:outline-none"
           >
             <option value="">All listings</option>
-            {listings.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.title} ({l.city})
+            {listingOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
               </option>
             ))}
           </select>
@@ -169,6 +216,22 @@ export function ProviderInquiriesPage() {
           </span>
         </div>
       </div>
+
+      {listingsError && (
+        <div
+          role="alert"
+          className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-warning/40 bg-warning/10 px-4 py-2.5 text-[12px] text-ink"
+        >
+          <span>Could not load listing filter options: {listingsError}</span>
+          <button
+            type="button"
+            onClick={() => setListingsReloadTick((t) => t + 1)}
+            className="cursor-pointer font-medium text-accent hover:underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="space-y-4">
@@ -238,7 +301,7 @@ export function ProviderInquiriesPage() {
           <button
             type="button"
             disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            onClick={() => updateQueryParams({ page: Math.max(1, page - 1) })}
             className="inline-flex h-9 cursor-pointer items-center rounded-[8px] border border-line bg-card px-4 text-[13px] text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-40"
           >
             Previous
@@ -249,7 +312,7 @@ export function ProviderInquiriesPage() {
           <button
             type="button"
             disabled={page >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            onClick={() => updateQueryParams({ page: Math.min(totalPages, page + 1) })}
             className="inline-flex h-9 cursor-pointer items-center rounded-[8px] border border-line bg-card px-4 text-[13px] text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-40"
           >
             Next
