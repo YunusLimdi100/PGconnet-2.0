@@ -96,7 +96,7 @@ def require_contractor(
     if current_user.role != UserRole.CONTRACTOR:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Contractor privileges required.",
+            detail="Property Provider privileges required.",
         )
     return current_user
 

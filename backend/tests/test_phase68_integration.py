@@ -51,7 +51,7 @@ class FakeStorageBackend:
 
 def _img_bytes(fmt: str = "JPEG") -> bytes:
     buf = io.BytesIO()
-    Image.new("RGB", (12, 12), color=(24, 72, 216)).save(buf, format=fmt)
+    Image.new("RGB", (800, 600), color=(24, 72, 216)).save(buf, format=fmt)
     return buf.getvalue()
 
 

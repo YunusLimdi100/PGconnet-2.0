@@ -8,7 +8,9 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from backend.app.models.listing_inquiry import InquiryStatus
 from backend.app.models.pg_listing import GenderPreference, ListingStatus, RoomType
+from backend.app.schemas.inquiry import InquiryListingSummary
 from backend.app.schemas.listing import (
     PGListingPublic,
     normalize_amenities,
@@ -145,4 +147,42 @@ class ProviderListingListResponse(BaseModel):
     page: int
     limit: int
     total_pages: int
+
+
+class ProviderListingCounts(BaseModel):
+    """Aggregated listing counts scoped to the authenticated provider."""
+
+    active: int = 0
+    draft: int = 0
+    inactive: int = 0
+    total: int = 0
+
+
+class ProviderInquiryCounts(BaseModel):
+    """Aggregated inquiry counts across all statuses for provider-owned listings."""
+
+    new: int = 0
+    contacted: int = 0
+    closed: int = 0
+    withdrawn: int = 0
+    total: int = 0
+
+
+class ProviderRecentInquiryItem(BaseModel):
+    """Minimal recent inquiry summary for the provider dashboard (no PII fields)."""
+
+    id: uuid.UUID
+    listing_id: uuid.UUID
+    status: InquiryStatus
+    contact_name: str
+    created_at: datetime
+    listing: InquiryListingSummary
+
+
+class ProviderSummaryResponse(BaseModel):
+    """Single-request overview payload for the Property Provider dashboard."""
+
+    listings: ProviderListingCounts
+    inquiries: ProviderInquiryCounts
+    recent_inquiries: list[ProviderRecentInquiryItem] = Field(default_factory=list)
 

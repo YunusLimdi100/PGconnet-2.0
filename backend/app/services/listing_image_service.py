@@ -18,10 +18,11 @@ from backend.app.repositories import (
     provider_repository,
 )
 from backend.app.services.storage_service import (
+    MAX_IMAGES_PER_LISTING,
     ObjectStorageBackend,
     StorageOperationError,
     build_storage_key,
-    validate_image_bytes,
+    validate_and_process_image,
 )
 
 logger = logging.getLogger("pgconnect.media")
@@ -49,6 +50,10 @@ class InvalidPrimaryImageUpdateError(MediaError):
 
 class MediaDeletionPendingError(MediaError):
     """Raised when DB marked image pending deletion but R2 delete failed."""
+
+
+class MediaLimitExceededError(MediaError):
+    """Raised when a listing has already reached MAX_IMAGES_PER_LISTING."""
 
 
 def _resolve_listing(
@@ -170,8 +175,9 @@ def upload_listing_image(
     storage: ObjectStorageBackend,
     contractor_id: uuid.UUID | None = None,
     owner_user_id: uuid.UUID | None = None,
+    max_images_per_listing: int = MAX_IMAGES_PER_LISTING,
 ) -> ListingImage:
-    """Validate image bytes, upload to R2, and persist metadata with rollback cleanup."""
+    """Validate, optimize to WebP, enforce listing cap under lock, upload to R2, and persist."""
     listing = _resolve_listing(
         db,
         listing_id=listing_id,
@@ -180,25 +186,35 @@ def upload_listing_image(
         for_update=True,
     )
 
+    # Check per-listing cap under the parent listing row lock BEFORE expensive
+    # image decoding or external storage upload so concurrent uploads cannot
+    # exceed `max_images_per_listing` or leave orphaned R2 objects.
+    active_count = listing_image_repository.count_active_for_listing(
+        db, listing_id=listing.id
+    )
+    if active_count >= max_images_per_listing:
+        raise MediaLimitExceededError(
+            f"Maximum of {max_images_per_listing} images per listing reached."
+        )
+
     if len(data) > max_bytes:
         raise MediaFileTooLargeError(
             f"Image exceeds maximum allowed size of {max_bytes} bytes."
         )
 
-    validated = validate_image_bytes(data, original_filename=original_filename)
-    storage_key = build_storage_key(listing.id, validated.extension)
+    processed = validate_and_process_image(data, original_filename=original_filename)
+    storage_key = build_storage_key(listing.id, processed.extension)
 
     # Upload first so failed uploads never leave dangling DB metadata.
-    storage.put_object(
+    # Adapters such as ImageKit return an encoded storage key containing fileId.
+    returned_key = storage.put_object(
         key=storage_key,
-        data=data,
-        content_type=validated.content_type,
+        data=processed.data,
+        content_type=processed.content_type,
     )
+    persisted_key = returned_key if isinstance(returned_key, str) and returned_key else storage_key
 
     try:
-        active_count = listing_image_repository.count_active_for_listing(
-            db, listing_id=listing.id
-        )
         make_primary = active_count == 0
         display_order = listing_image_repository.next_display_order(
             db, listing_id=listing.id
@@ -206,26 +222,26 @@ def upload_listing_image(
         image = listing_image_repository.create(
             db,
             listing_id=listing.id,
-            storage_key=storage_key,
-            original_filename=validated.sanitized_filename,
-            content_type=validated.content_type,
-            file_size_bytes=validated.file_size_bytes,
+            storage_key=persisted_key,
+            original_filename=processed.sanitized_filename,
+            content_type=processed.content_type,
+            file_size_bytes=processed.file_size_bytes,
             display_order=display_order,
             is_primary=make_primary,
             created_by_user_id=actor_user_id,
         )
-        # Keep compatibility field synchronized when a new primary R2 image is added.
+        # Keep compatibility field synchronized when a new primary image is added.
         if make_primary:
-            listing.image_url = storage.build_public_url(storage_key)
+            listing.image_url = storage.build_public_url(persisted_key)
         db.commit()
     except Exception:
         db.rollback()
-        # Best-effort cleanup of the newly uploaded R2 object on DB failure.
+        # Best-effort cleanup of the newly uploaded storage object on DB failure.
         try:
-            storage.delete_object(key=storage_key)
+            storage.delete_object(key=persisted_key)
         except StorageOperationError:
             logger.error(
-                "Orphaned R2 object cleanup failed for key=%s", storage_key
+                "Orphaned storage object cleanup failed for key=%s", persisted_key
             )
         raise
 

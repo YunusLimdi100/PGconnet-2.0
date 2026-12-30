@@ -51,7 +51,7 @@ class FakeStorageBackend:
         return f"{self.public_base_url}/{key}"
 
 
-def _make_image_bytes(fmt: str = "PNG", *, size: tuple[int, int] = (24, 24)) -> bytes:
+def _make_image_bytes(fmt: str = "PNG", *, size: tuple[int, int] = (800, 600)) -> bytes:
     buf = io.BytesIO()
     img = Image.new("RGB", size, color=(24, 72, 216))
     img.save(buf, format=fmt)
@@ -820,9 +820,9 @@ def test_provider_media_ownership_and_upload_body_cap() -> None:
             lid = pg_r.json()["id"]
 
             # Create a >10 KiB valid PNG to exercise the upload body-cap exemption.
-            big_png = _make_image_bytes("PNG", size=(240, 240))
+            big_png = _make_image_bytes("PNG", size=(800, 600))
             if len(big_png) <= 10_240:
-                big_png = _make_image_bytes("JPEG", size=(600, 600))
+                big_png = _make_image_bytes("JPEG", size=(900, 600))
                 ext, ctype = "jpg", "image/jpeg"
             else:
                 ext, ctype = "png", "image/png"
@@ -831,7 +831,7 @@ def test_provider_media_ownership_and_upload_body_cap() -> None:
                 import os
 
                 buf = io.BytesIO()
-                noise = Image.frombytes("RGB", (180, 180), os.urandom(180 * 180 * 3))
+                noise = Image.frombytes("RGB", (600, 400), os.urandom(600 * 400 * 3))
                 noise.save(buf, format="PNG")
                 big_png = buf.getvalue()
                 ext, ctype = "png", "image/png"

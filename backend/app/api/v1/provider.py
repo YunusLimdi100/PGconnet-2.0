@@ -42,6 +42,7 @@ from backend.app.schemas.provider import (
     ProviderListingListResponse,
     ProviderListingResponse,
     ProviderListingUpdate,
+    ProviderSummaryResponse,
 )
 from backend.app.services import (
     inquiry_service,
@@ -59,6 +60,24 @@ from backend.app.services.provider_service import (
 )
 
 router = APIRouter(prefix="/provider", tags=["Property Provider"])
+
+
+# ---------------------------------------------------------------------------
+# Provider Dashboard Summary (single request, 3 aggregate/projection queries)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/summary", response_model=ProviderSummaryResponse)
+def get_my_summary(
+    provider: User = Depends(require_contractor),
+    db: Session = Depends(get_db),
+) -> ProviderSummaryResponse:
+    """Return aggregated listing/inquiry counts and latest 5 inquiries for the provider."""
+    return provider_service.get_provider_summary(
+        db,
+        owner_user_id=provider.id,
+        recent_limit=5,
+    )
 
 
 # ---------------------------------------------------------------------------

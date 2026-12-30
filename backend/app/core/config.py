@@ -133,9 +133,16 @@ class Settings(BaseSettings):
     RATE_LIMIT_MEDIA_UPLOAD_PER_MINUTE: int = Field(default=20, ge=1, le=500)
     RATE_LIMIT_MEDIA_DELETE_PER_MINUTE: int = Field(default=30, ge=1, le=500)
 
-    # Optional Cloudflare R2 (S3-compatible) configuration.
-    # Application starts normally when all R2 fields are blank; media writes
-    # return HTTP 503 until storage is configured.
+    # Optional ImageKit media storage configuration (preferred when configured).
+    # Keep IMAGEKIT_PRIVATE_KEY strictly server-side; never expose to frontend.
+    # If any ImageKit field is set, all three required fields must be set together.
+    IMAGEKIT_PUBLIC_KEY: str = Field(default="")
+    IMAGEKIT_PRIVATE_KEY: str = Field(default="", repr=False)
+    IMAGEKIT_URL_ENDPOINT: str = Field(default="")
+
+    # Optional Cloudflare R2 (S3-compatible) configuration (retained for compatibility).
+    # Application starts normally when media storage fields are blank; media writes
+    # return HTTP 503 until either ImageKit or R2 is configured.
     R2_ENDPOINT_URL: str = Field(default="", repr=False)
     R2_BUCKET_NAME: str = Field(default="")
     R2_ACCESS_KEY_ID: str = Field(default="", repr=False)
@@ -175,6 +182,16 @@ class Settings(BaseSettings):
         if self.REFRESH_TOKEN_COOKIE_SECURE is not None:
             return self.REFRESH_TOKEN_COOKIE_SECURE
         return self.is_strict_env
+
+    @property
+    def is_imagekit_configured(self) -> bool:
+        return all(
+            (
+                self.IMAGEKIT_PUBLIC_KEY.strip(),
+                self.IMAGEKIT_PRIVATE_KEY.strip(),
+                self.IMAGEKIT_URL_ENDPOINT.strip(),
+            )
+        )
 
     @property
     def is_r2_configured(self) -> bool:
@@ -221,6 +238,26 @@ class Settings(BaseSettings):
             raise ValueError(
                 "REFRESH_TOKEN_COOKIE_SECURE must be True when SameSite is 'none'."
             )
+
+        imagekit_fields = (
+            self.IMAGEKIT_PUBLIC_KEY.strip(),
+            self.IMAGEKIT_PRIVATE_KEY.strip(),
+            self.IMAGEKIT_URL_ENDPOINT.strip(),
+        )
+        if any(imagekit_fields) and not all(imagekit_fields):
+            raise ValueError(
+                "Incomplete ImageKit configuration: public key, private key, and URL endpoint must all be set together."
+            )
+        if all(imagekit_fields):
+            endpoint = self.IMAGEKIT_URL_ENDPOINT.strip()
+            if self.is_strict_env and not endpoint.startswith("https://"):
+                raise ValueError(
+                    "IMAGEKIT_URL_ENDPOINT must use 'https://' in staging and production."
+                )
+            if not (endpoint.startswith("http://") or endpoint.startswith("https://")):
+                raise ValueError(
+                    "IMAGEKIT_URL_ENDPOINT must start with 'http://' or 'https://'."
+                )
 
         r2_fields = (
             self.R2_ENDPOINT_URL.strip(),

@@ -58,7 +58,7 @@ class FakeStorageBackend:
         return f"{self.public_base_url}/{key}"
 
 
-def _make_image_bytes(fmt: str, *, size: tuple[int, int] = (16, 16)) -> bytes:
+def _make_image_bytes(fmt: str, *, size: tuple[int, int] = (800, 600)) -> bytes:
     buf = io.BytesIO()
     img = Image.new("RGB", size, color=(24, 72, 216))
     img.save(buf, format=fmt)
@@ -431,7 +431,8 @@ def test_media_upload_validation_formats_and_size_cap() -> None:
             )
             assert r.status_code == 201, r.text
             body = r.json()
-            assert body["content_type"] == mime
+            assert body["content_type"] == "image/webp"
+            assert body["url"].endswith(".webp")
             assert body["is_primary"] is (idx == 0)
             assert ".." not in body["original_filename"]
             assert body["url"].startswith(f"{storage.public_base_url}/listings/{pg_id}/")

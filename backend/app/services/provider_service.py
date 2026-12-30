@@ -9,9 +9,17 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from backend.app.db.base import utc_now
+from backend.app.models.listing_inquiry import InquiryStatus
 from backend.app.models.pg_listing import ListingStatus, PGListing
 from backend.app.repositories import listing_repository, provider_repository
-from backend.app.schemas.provider import ProviderListingCreate, ProviderListingUpdate
+from backend.app.schemas.provider import (
+    ProviderInquiryCounts,
+    ProviderListingCounts,
+    ProviderListingCreate,
+    ProviderListingUpdate,
+    ProviderRecentInquiryItem,
+    ProviderSummaryResponse,
+)
 
 _NON_NULLABLE_PROVIDER_FIELDS = frozenset(
     {
@@ -197,5 +205,60 @@ def deactivate_provider_listing(
             listing_id=listing_id,
         )
         or listing
+    )
+
+
+def get_provider_summary(
+    db: Session,
+    *,
+    owner_user_id: uuid.UUID,
+    recent_limit: int = 5,
+) -> ProviderSummaryResponse:
+    """Compute aggregated listing/inquiry counts and latest inquiries in 3 queries."""
+    listing_counts_map = provider_repository.count_listings_by_status(
+        db,
+        owner_user_id=owner_user_id,
+    )
+    inquiry_counts_map = provider_repository.count_inquiries_by_status(
+        db,
+        owner_user_id=owner_user_id,
+    )
+    recent_rows = provider_repository.list_recent_inquiries(
+        db,
+        owner_user_id=owner_user_id,
+        limit=recent_limit,
+    )
+
+    active_listings = listing_counts_map.get(ListingStatus.ACTIVE, 0)
+    draft_listings = listing_counts_map.get(ListingStatus.DRAFT, 0)
+    inactive_listings = listing_counts_map.get(ListingStatus.INACTIVE, 0)
+
+    new_inquiries = inquiry_counts_map.get(InquiryStatus.NEW, 0)
+    contacted_inquiries = inquiry_counts_map.get(InquiryStatus.CONTACTED, 0)
+    closed_inquiries = inquiry_counts_map.get(InquiryStatus.CLOSED, 0)
+    withdrawn_inquiries = inquiry_counts_map.get(InquiryStatus.WITHDRAWN, 0)
+
+    return ProviderSummaryResponse(
+        listings=ProviderListingCounts(
+            active=active_listings,
+            draft=draft_listings,
+            inactive=inactive_listings,
+            total=active_listings + draft_listings + inactive_listings,
+        ),
+        inquiries=ProviderInquiryCounts(
+            new=new_inquiries,
+            contacted=contacted_inquiries,
+            closed=closed_inquiries,
+            withdrawn=withdrawn_inquiries,
+            total=(
+                new_inquiries
+                + contacted_inquiries
+                + closed_inquiries
+                + withdrawn_inquiries
+            ),
+        ),
+        recent_inquiries=[
+            ProviderRecentInquiryItem.model_validate(row) for row in recent_rows
+        ],
     )
 

@@ -27,9 +27,12 @@ from backend.app.services.listing_image_service import (
     MediaDeletionPendingError,
     MediaFileTooLargeError,
     MediaImageNotFoundError,
+    MediaLimitExceededError,
     MediaListingNotFoundError,
 )
 from backend.app.services.storage_service import (
+    ImageProcessingError,
+    ImageValidationError,
     InvalidImageError,
     ObjectStorageBackend,
     StorageNotConfiguredError,
@@ -48,7 +51,7 @@ def _get_optional_storage(
     injected = getattr(request.app.state, "storage_backend", None)
     if injected is not None:
         return injected
-    if not settings.is_r2_configured:
+    if not (settings.is_imagekit_configured or settings.is_r2_configured):
         return None
     try:
         return get_configured_storage_backend(settings)
@@ -125,6 +128,11 @@ async def _handle_upload(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Listing not found.",
         ) from exc
+    except MediaLimitExceededError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
     except MediaFileTooLargeError as exc:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -133,6 +141,11 @@ async def _handle_upload(
     except InvalidImageError as exc:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=str(exc),
+        ) from exc
+    except (ImageValidationError, ImageProcessingError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
     except StorageOperationError as exc:
